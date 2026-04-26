@@ -17,6 +17,8 @@ All hardcoded Linux paths must be replaced with Termux equivalents:
 The `@TERMUX_PREFIX@` and `@TERMUX_HOME@` placeholders are substituted by the build system
 from `$TERMUX_PREFIX` and `$TERMUX_HOME`.
 
+---
+
 ## Bionic libc Differences
 
 | Problem | Fix |
@@ -34,6 +36,167 @@ from `$TERMUX_PREFIX` and `$TERMUX_HOME`.
 | `tmpnam()` may use `/tmp` hardcoded | Patch to use `$TMPDIR` |
 | `__environ` / `environ` missing | `LDFLAGS+=" -landroid-support"` |
 | `error: z: no archive symbol table` | Wrong `libz` path — fix `-L` in toolchain |
+| `pthread_cancel` missing | Bionic lacks POSIX thread cancellation — stub or redesign |
+| `pthread_setname_np` differs | Bionic signature: `(pthread_t, const char*)` — no return value |
+| `getpwuid`, `getgrgid` return NULL | Bionic has no `/etc/passwd` — patch callers to handle NULL |
+| `wordexp` / `wordfree` missing | Use `libandroid-wordexp` or rewrite with `glob` |
+| `fts_open`, `fts_read` missing | Patch to use `opendir`/`readdir` or dep `libandroid-support` |
+| `<err.h>` / `err()`, `errx()` missing | Dep `libandroid-support` or provide inline stubs |
+| `nftw` / `ftw` missing | Patch to use `opendir`/`readdir` recursion |
+| `syslog` missing | Stub with `__android_log_print` or no-op |
+
+---
+
+## NDK / Compiler Errors
+
+### Math library (`-lm`)
+
+The NDK has no separate `libm` — math functions are in `libc`. **Do not add `-lm`.**
+If the build system adds `-lm` explicitly and it causes warnings, remove it:
+
+```bash
+termux_step_pre_configure() {
+    sed -i 's/-lm//g' configure CMakeLists.txt Makefile.am 2>/dev/null || true
+}
+```
+
+### `_FORTIFY_SOURCE` breakage
+
+Some packages define `_FORTIFY_SOURCE=2` manually, which conflicts with Clang's NDK
+implementation. If you see errors like:
+
+```
+error: 'memcpy' declared with 'error' attribute: memcpy called with length bigger than...
+```
+
+Remove it:
+```bash
+termux_step_pre_configure() {
+    CFLAGS="${CFLAGS/-D_FORTIFY_SOURCE=*/}"
+    CXXFLAGS="${CXXFLAGS/-D_FORTIFY_SOURCE=*/}"
+}
+```
+
+### Atomic operations (`__atomic_*`, `__sync_*`)
+
+64-bit atomic operations on 32-bit ARM may fail to link:
+
+```
+undefined reference to '__atomic_load_8'
+```
+
+Fix:
+```bash
+termux_step_pre_configure() {
+    LDFLAGS+=" -latomic"
+}
+```
+
+### `off_t` size — 32-bit vs 64-bit
+
+The NDK uses 64-bit `off_t` by default (LFS enabled). If a package defines
+`_FILE_OFFSET_BITS=64` or `_LARGEFILE_SOURCE` manually, it may cause conflicts:
+
+```
+error: conflicting types for 'lseek'
+```
+
+Remove the manual definition from the source or configure flags — the NDK already
+enables this.
+
+### `__stack_chk_guard` / stack protector issues
+
+```
+undefined reference to '__stack_chk_guard'
+```
+
+Usually caused by mixing NDK and non-NDK object files. Make sure all object files
+are compiled with the same toolchain.
+
+### Warnings treated as errors (`-Werror`)
+
+Clang is stricter than GCC. Disable `-Werror` globally:
+
+```bash
+termux_step_pre_configure() {
+    CFLAGS+=" -Wno-error"
+    CXXFLAGS+=" -Wno-error"
+    # Or surgically remove it:
+    sed -i 's/-Werror//g' CMakeLists.txt meson.build configure.ac 2>/dev/null || true
+}
+```
+
+Common Clang warnings that break builds:
+- `-Wimplicit-function-declaration` — function used without a prototype
+- `-Wformat` — wrong printf format specifier
+- `-Wdeprecated-declarations` — using deprecated API
+- `-Wunused-variable` / `-Wunused-parameter`
+
+### `clang: error: linker command failed` — undefined symbols
+
+Identify the symbol:
+```
+ld.lld: error: undefined symbol: XYZ
+```
+
+Then find what Termux library provides it:
+```bash
+pkg-config --libs libxyz
+# or: nm -D $TERMUX_PREFIX/lib/libxyz.so | grep XYZ
+```
+
+---
+
+## pkg-config & CMake Discovery Failures
+
+### CMake `Could NOT find Foo` — library exists but not detected
+
+Always a pkg-config path issue during cross-compilation:
+
+```bash
+termux_step_pre_configure() {
+    # For GLib-dependent packages:
+    termux_setup_glib_cross_pkg_config_wrapper
+
+    # For Wayland-dependent packages:
+    termux_setup_wayland_cross_pkg_config_wrapper
+
+    # For anything else — add the Termux pkgconfig dir:
+    export PKG_CONFIG_LIBDIR="$TERMUX_PREFIX/lib/pkgconfig"
+}
+```
+
+### CMake picks up host system libraries instead of Termux ones
+
+Force CMake to search only under Termux prefix:
+
+```bash
+TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+-DCMAKE_FIND_ROOT_PATH=$TERMUX_PREFIX
+-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY
+-DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY
+-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY
+"
+```
+
+### `cannot find -lXXX` — library installed but linker can't find it
+
+```bash
+termux_step_pre_configure() {
+    LDFLAGS+=" -L$TERMUX_PREFIX/lib"
+}
+```
+
+### Meson `dependency()` fails — library exists but not detected
+
+```bash
+termux_step_pre_configure() {
+    export TERMUX_MESON_ENABLE_SOVERSION=1
+    termux_setup_glib_cross_pkg_config_wrapper  # or wayland variant
+}
+```
+
+---
 
 ## RTLD Flags (dlopen)
 
@@ -45,13 +208,21 @@ numeric values in Python bindings (e.g., `DLFCN.py`) and remove or conditionaliz
 
 Missing from Bionic: `RTLD_BINDING_MASK` and other glibc-only flags.
 
-## Android Restrictions
+---
+
+## Android OS Restrictions
 
 | Android Version | Restriction |
 |---|---|
 | Android 8+ | Seccomp enabled — some syscalls blocked → `Bad system call` |
 | Android 8+ | `tcsetattr()` with `TCSAFLUSH` blocked by SELinux → use `TCSANOW` |
 | Android 9+ | `setuid()`/`setgid()` blocked by Seccomp |
+| Android 10+ | Execute-only memory — cannot `mprotect` executable pages as readable |
+| All | No `/proc/sys/kernel/*` writes |
+| All | No `/dev/input` direct access without root |
+| All | No D-Bus system bus |
+
+---
 
 ## Disabling Non-Functional Subsystems
 
@@ -80,7 +251,7 @@ Udev does not work on Android. Make it optional with a build flag:
 
 Then in C code wrap all udev usage in `#ifdef HAVE_UDEV` blocks. In `build.sh`:
 ```bash
-TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -Dudev=false"
+TERMUX_PKG_EXTRA_CONFIGURE_ARGS+="-Dudev=false"
 ```
 
 ### Polkit
@@ -102,6 +273,17 @@ and code with `#ifdef HAVE_SYSTEMD`. For journald/sd-notify macros, provide no-o
 ```
 
 Add `-Dsystemd=false` to configure args.
+
+### D-Bus system bus
+
+The D-Bus **system bus** (`/run/dbus/system_bus_socket`) is unavailable. The **session bus**
+works fine in Termux. If a package hardcodes the system bus:
+
+```bash
+TERMUX_PKG_EXTRA_CONFIGURE_ARGS+="-Ddbus=session"
+```
+
+---
 
 ## Android-Specific Guard Macros
 
@@ -125,13 +307,17 @@ If the codebase already uses `#ifdef __ANDROID__` for Android-specific code, use
 #endif
 ```
 
+---
+
 ## General Build Rules
 
 - Disable `docs`, `examples`, and `translations` if optional — don't install them
 - Disable `tests` that run during compilation
 - GLib-dependent packages: use `termux_setup_glib_cross_pkg_config_wrapper` + `glib-cross` in `TERMUX_PKG_BUILD_DEPENDS`
-- Wayland packages: use `termux_setup_wayland_cross_pkg_config_wrapper` (or `termux_setup_pkg_config_wrapper`)
+- Wayland packages: use `termux_setup_wayland_cross_pkg_config_wrapper`
 - Meson libraries: always add `export TERMUX_MESON_ENABLE_SOVERSION=1` in `termux_step_pre_configure`
+
+---
 
 ## X11 Note
 

@@ -165,7 +165,10 @@ TERMUX_PKG_LICENSE=""
 TERMUX_PKG_MAINTAINER="@termux"
 TERMUX_PKG_VERSION=""
 TERMUX_PKG_SRCURL=""
-TERMUX_PKG_SHA256=""
+# Only fill SHA256 if you already have the source archive in hand.
+# Never download it just to get the hash — leave this placeholder instead
+# and let the user run: sha256sum <source.tar.gz>
+TERMUX_PKG_SHA256="Please Run sha256sum source.tar.gz and paste the value here"
 TERMUX_PKG_DEPENDS=""
 ```
 
@@ -251,29 +254,50 @@ It auto-increments the numeric prefix (`0001-`, `0002-`, ...) based on existing 
 
 ---
 
-## Common Cross-Compilation Errors & Fixes
+## Cross-Compilation Errors — Quick Reference
+
+The most common errors and their fixes are listed here. For the full reference
+(including NDK compiler issues, pkg-config failures, D-Bus, RTLD flags, Android
+OS-level restrictions, and all Bionic differences), read
+[references/porting-problems.md](references/porting-problems.md).
 
 ### `ld.lld: error: undefined symbol: glob, globfree`
 ```bash
-# In termux_step_pre_configure:
 LDFLAGS+=" -landroid-glob"
-# In build.sh:
 TERMUX_PKG_DEPENDS+=" libandroid-glob"
 ```
 
 ### Missing `__environ` / `environ`
-Add `LDFLAGS+=" -landroid-support"` and depend on `libandroid-support`.
+```bash
+LDFLAGS+=" -landroid-support"
+TERMUX_PKG_DEPENDS+=" libandroid-support"
+```
 
 ### `error: 'execinfo.h' file not found`
 Disable backtraces via configure flag, or patch with `#ifdef __BIONIC__` guard.
 
 ### Hardcoded `/usr` or `/etc` paths
-Patch with `$TERMUX_PREFIX` (which expands to the right path at build time), or pass
-`-DCMAKE_INSTALL_PREFIX=$TERMUX_PREFIX` (already done automatically by the build system).
+Patch with `@TERMUX_PREFIX@` placeholders (substituted at build time).
 
-### Wayland cross-compilation
-Use `termux_setup_pkg_config_wrapper` in `termux_step_pre_configure` to redirect pkg-config
-to Termux's cross libs, preventing the host's Wayland libs from being picked up.
+### CMake `Could NOT find Foo` — library exists but not detected
+```bash
+termux_step_pre_configure() {
+    termux_setup_glib_cross_pkg_config_wrapper  # for GLib
+    termux_setup_wayland_cross_pkg_config_wrapper  # for Wayland
+    # Or: export PKG_CONFIG_LIBDIR="$TERMUX_PREFIX/lib/pkgconfig"
+}
+```
+
+### Atomic ops: `undefined reference to '__atomic_load_8'`
+```bash
+LDFLAGS+=" -latomic"
+```
+
+### Warnings-as-errors breaking the build
+```bash
+CFLAGS+=" -Wno-error"
+CXXFLAGS+=" -Wno-error"
+```
 
 ---
 
@@ -292,18 +316,20 @@ Quick checklist:
 
 ## GObject Introspection (GIR)
 
-GIR cannot be cross-compiled directly. When a package requires GIR:
+GIR cannot be cross-compiled inside the builder — the scanner must execute the compiled
+code, which requires running ARM binaries on an x86_64 host. The solution is to generate
+the GIR XML dump files on a native Linux PC and commit them to the package folder.
 
-**Tell the user** they need to generate it on their Linux PC (won't work on other OSes):
+Full instructions: [references/gir.md](references/gir.md)
 
-1. Install all package dependencies on the Linux PC
-2. `export GI_SCANNER_DEBUG=save-temps`
-3. Compile the package normally (configure+make, meson+ninja, etc.)
-4. In the build folder, find directories named `tmp-introspectedXXXXXXXX`
-5. Inside each, rename the `.c` file's corresponding `dump.xml` to match the `.c` filename but with `.xml` extension
-6. Place the `.xml` file into `$TERMUX_PKG_BUILDER_DIR/gir/${TERMUX_PKG_VERSION##*:}/`
+---
 
-Provide the user with exact install commands for their distro (apt/pacman/dnf) for all required dependencies.
+## Complex Packages
+
+For patterns not covered in the main workflow — git submodules, host builds, vendored
+libraries, autotools quirks, Rust/Go/Python extensions, Meson wrap dependencies, API
+level constraints, and the "when it seems impossible" troubleshooting ladder — read
+[references/complex-packages.md](references/complex-packages.md).
 
 ---
 
@@ -312,14 +338,6 @@ Provide the user with exact install commands for their distro (apt/pacman/dnf) f
 Termux generally uses the same package names as Arch Linux. To verify:
 - Check folder names at: `https://github.com/termux/termux-packages` under `packages/`, `root-packages/`, and `x11-packages/`
 - Reference how Arch Linux maintains their packages; Termux sometimes reuses Arch patches
-
----
-
-## Porting Problems Reference
-
-For comprehensive solutions to common Android/Bionic issues, udev/polkit/systemd disabling
-patterns, RTLD flag differences, and Android guard macro usage, read
-[references/porting-problems.md](references/porting-problems.md).
 
 ---
 
@@ -413,12 +431,15 @@ cp patches/*.patch ~/termux-packages/x11-packages/foo/
 Ask the user to share the full error log. Then:
 1. Read the error carefully — identify whether it's a linker error, missing header, configure
    failure, runtime crash, or something else
-2. Diagnose using the error reference in [references/porting-problems.md](references/porting-problems.md)
+2. Diagnose using [references/porting-problems.md](references/porting-problems.md)
+   for Bionic/NDK/OS-level issues, or [references/complex-packages.md](references/complex-packages.md)
+   for build system, language runtime, or complex dependency issues
 3. Propose a targeted fix — a new or updated patch, a new configure flag, or a new dependency
 4. Walk the user through applying the fix
-5. Ask them to rebuild and **ask again: "Did this patch work?"**
+5. Ask them to rebuild and **ask again: "Did this patch work? 🙂"**
 
-Repeat this loop until the build succeeds and the package installs and runs correctly.
+There is always a solution. Repeat this loop until the build succeeds and the package
+installs and runs correctly.
 
 ---
 
