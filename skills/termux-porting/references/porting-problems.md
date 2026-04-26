@@ -198,6 +198,49 @@ termux_step_pre_configure() {
 
 ---
 
+## CMake Android Detection Override
+
+Some packages use CMake and strictly check for `CMAKE_SYSTEM_NAME STREQUAL "Linux"` to
+enable features or enter the correct build path. When cross-compiling for Android, CMake
+sets `CMAKE_SYSTEM_NAME` to `"Android"`, which causes these checks to fail and the build
+to take a broken path — even though Termux is a perfectly capable Linux-like environment.
+
+**Symptom:** Features are silently disabled, wrong platform branch is taken, or the build
+outright fails with a message like "unsupported platform" or "Linux required".
+
+**Fix:** Patch the top-level `CMakeLists.txt` to detect Android and forcibly reset the
+system name to `"Linux"` before any feature detection runs:
+
+```diff
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
++# Termux/Android: override system name so Linux feature detection paths are taken.
++if(CMAKE_SYSTEM_NAME MATCHES "Android" OR CMAKE_HOST_SYSTEM_NAME MATCHES "Android")
++    message(STATUS "Android platform detected. Enforcing Linux build paths.")
++    set(CMAKE_SYSTEM_NAME "Linux")
++    set(CMAKE_HOST_SYSTEM_NAME "Linux")
++    set(OS_LINUX TRUE)
++    set(OS_POSIX TRUE)
++    set(OS_ANDROID TRUE)
++endif()
++
+ cmake_minimum_required(VERSION 3.16)
+```
+
+**Why keep `OS_ANDROID TRUE`?** Setting it preserves the ability for the package's own
+code to conditionally handle Android-specific cases (like disabling udev or crash reporters)
+via `if(OS_ANDROID)` checks, while still passing all the `"Linux"` platform gates.
+
+**Where to insert it:** Always at the very top of `CMakeLists.txt`, before
+`cmake_minimum_required` or `project()` — before any platform detection logic runs.
+
+**Note:** For KDE packages this is already handled by `-DCMAKE_SYSTEM_NAME=Linux` in
+`TERMUX_PKG_EXTRA_CONFIGURE_ARGS`. Only patch `CMakeLists.txt` directly for non-KDE
+packages where the configure flag alone is not enough (i.e. the package re-detects
+the platform internally and ignores the passed-in value).
+
+---
+
 ## RTLD Flags (dlopen)
 
 Bionic `RTLD_*` values differ from glibc — they must not be hardcoded. Check for hardcoded
@@ -221,6 +264,145 @@ Missing from Bionic: `RTLD_BINDING_MASK` and other glibc-only flags.
 | All | No `/proc/sys/kernel/*` writes |
 | All | No `/dev/input` direct access without root |
 | All | No D-Bus system bus |
+
+---
+
+## `/proc` Filesystem Restrictions (API 26+)
+
+Starting with Android 8.0 (API 26) and tightened further in Android 9.0 (API 28), Google
+locked down the `/proc` pseudo-filesystem. Reading files like `/proc/stat`, `/proc/net/*`,
+or `/proc/[pid]/` for processes owned by other users returns `EACCES` (Permission Denied).
+
+Linux desktop tools that assume unrestricted `/proc` access — system monitors, process
+managers, status bars — will crash immediately on an unpatched read.
+
+**Affected files / patterns:**
+
+| `/proc` path | What reads it | Android behaviour |
+|---|---|---|
+| `/proc/stat` | CPU usage (global) | Blocked API 28+ |
+| `/proc/net/*` | Network connections | Blocked API 28+ |
+| `/proc/[pid]/cmdline` | Process name (other users) | EACCES |
+| `/proc/[pid]/status` | Process memory/state (other users) | EACCES |
+| `/proc/self/maps` | Own memory map | Unreliable (Bionic-formatted) |
+
+### Fix 1 — CPU usage without `/proc/stat` (API 28+)
+
+When `/proc/stat` is blocked, estimate CPU usage by summing per-process jiffies
+from the processes Termux can see. Guard with `android_get_device_api_level() >= 28`:
+
+```c
+#ifdef __ANDROID__
+#include <android/api-level.h>
+static GArray *_tasks = NULL;
+
+gboolean
+get_cpu_usage_android_28(gushort *cpu_count, gfloat *cpu_user, gfloat *cpu_system)
+{
+    static gulong jiffies_total = 0, jiffies_total_old = 0;
+    struct timespec ts;
+
+    *cpu_count = sysconf(_SC_NPROCESSORS_ONLN);
+    jiffies_total_old = jiffies_total;
+    if (clock_gettime(CLOCK_BOOTTIME, &ts) >= 0)
+        jiffies_total = (ts.tv_sec + ts.tv_nsec * 1.0e-9) * sysconf(_SC_CLK_TCK);
+    if (jiffies_total > jiffies_total_old)
+        jiffies_total_delta = (jiffies_total - jiffies_total_old) * *cpu_count;
+
+    *cpu_user = *cpu_system = 0;
+    /* Rebuild task list and sum up per-process CPU times */
+    if (_tasks) g_array_free(_tasks, TRUE);
+    _tasks = g_array_new(FALSE, FALSE, sizeof(Task));
+    get_task_list_orig(_tasks);
+    for (guint i = 0; i < _tasks->len; i++) {
+        Task t = g_array_index(_tasks, Task, i);
+        *cpu_user   += t.cpu_user;
+        *cpu_system += t.cpu_system;
+    }
+    return TRUE;
+}
+#endif
+
+gboolean
+get_cpu_usage(gushort *cpu_count, gfloat *cpu_user, gfloat *cpu_system)
+{
+#ifdef __ANDROID__
+    if (android_get_device_api_level() >= 28)
+        return get_cpu_usage_android_28(cpu_count, cpu_user, cpu_system);
+#endif
+    /* original /proc/stat path below */
+    ...
+}
+```
+
+Add `-landroid` to `LDFLAGS` to link `android_get_device_api_level()`:
+```bash
+termux_step_pre_configure() {
+    LDFLAGS+=" -landroid"
+}
+```
+
+### Fix 2 — Graceful fallback instead of fatal error
+
+When a tool calls `CRT_fatalError()` or `abort()` on a failed `/proc/stat` open,
+patch it to check accessibility first and degrade gracefully:
+
+```c
+/* Before opening /proc/stat, check if Android blocks it */
+if (access("/proc/stat", R_OK) != 0) {
+    /* Disable the CPU stats widget silently instead of crashing */
+    cpu_stats_available = FALSE;
+    return;
+}
+FILE *file = fopen("/proc/stat", "r");
+```
+
+### Fix 3 — Silently skip inaccessible PIDs
+
+Tools that iterate `/proc` looking for PIDs (`ps`, `top`, `killall`, `pstree`) will
+hit `EACCES` on system processes. Patch the `readproc` loop to skip them:
+
+```c
+DIR *dir = opendir("/proc");
+struct dirent *entry;
+while ((entry = readdir(dir)) != NULL) {
+    if (!isdigit(entry->d_name[0])) continue;
+
+    pid_t pid = atoi(entry->d_name);
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/status", pid);
+
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        if (errno == EACCES) continue;  /* Android blocks this PID — skip silently */
+        continue;
+    }
+    /* process the file */
+    fclose(f);
+}
+```
+
+### Fix 4 — `/proc/self/maps` for JVM / dynamic linker
+
+JVMs and some dynamic plugin loaders read `/proc/self/maps` to find where their own
+`.so` is loaded. Bionic formats this file differently from glibc. Patch the parser
+to be lenient about field counts and path formats:
+
+```c
+/* Bionic /proc/self/maps lines may have fewer fields than glibc */
+/* Use strstr() to find the library name rather than counting columns */
+if (strstr(line, "libjvm.so") != NULL) {
+    sscanf(line, "%lx-%*lx", &base_addr);
+}
+```
+
+### General rule
+
+For any `/proc` read failure: **never crash, always degrade**. The right response is
+always one of:
+- Skip the item silently (`continue` in a loop)
+- Disable the feature that requires the data
+- Estimate the value from sources Termux can access (`/proc/self/*`, `sysconf()`, `clock_gettime()`)
 
 ---
 
