@@ -1,0 +1,429 @@
+---
+name: termux-porting
+description: >
+  Expert guide for porting and patching Linux applications to run under Termux on Android,
+  with minimal code changes. Use this skill whenever the user wants to: port a Linux app to
+  Termux, patch a package to build under Android/NDK, write or fix a Termux build.sh or
+  build.gradle for a package, debug cross-compilation errors, create .patch files for Termux,
+  handle Termux-specific filesystem paths, deal with KDE/Qt packages on Termux, work with
+  GObject Introspection for Termux, write termux_step_* functions, or ask anything about
+  Termux package building, the package-builder Docker image, NDK cross-compilation, or
+  Termux's prefix filesystem layout. Always trigger on any mention of Termux packaging,
+  build.sh, termux_step_, TERMUX_PKG_, Android NDK cross-compilation, or porting Linux
+  software to Android/Termux.
+---
+
+# Termux Porting Skill
+
+This skill guides you in porting Linux applications to Termux with minimal code changes,
+producing correct `build.sh` files, unified-format patch files, and proper `build.gradle`
+or `CMake` configure flags.
+
+---
+
+## Core Mental Model
+
+**Termux is not a normal Linux.** Keep these differences in mind at all times:
+
+| Normal Linux | Termux |
+|---|---|
+| Root `/` | `$PREFIX` = `/data/data/com.termux/files/usr` |
+| `/usr/bin`, `/usr/lib` | `$PREFIX/bin`, `$PREFIX/lib` |
+| `/home/user` | `$TERMUX_HOME` = `/data/data/com.termux/files/home` |
+| glibc | Bionic (Android's libc) — many GNU extensions missing |
+| Full POSIX | Partial POSIX — no `glob`, limited signals, etc. |
+
+**Build environment:** Cross-compilation inside `ghcr.io/termux/package-builder:latest` Docker image,
+using Android NDK on top of the latest Ubuntu LTS. Key variable: `$TERMUX_PREFIX` (inside the builder).
+
+---
+
+## Workflow: Porting a New Package
+
+### Step 1 — Research: Find the Best Reference
+
+**Priority order — stop at the first match:**
+
+**1. If the user mentions an existing Termux package as a reference — check that first.**
+It's the most direct guide: same build system, same environment, same conventions.
+Fetch it from the termux-packages repo and study its `build.sh` and patches before anything else:
+
+```
+https://github.com/termux/termux-packages/tree/master/packages/<pkgname>/
+https://github.com/termux/termux-packages/tree/master/x11-packages/<pkgname>/
+```
+
+Extract from it: how deps are listed, which configure flags are set, which `termux_step_*`
+functions are used, how patches are named and structured. Model the new package after it.
+
+**2. If no Termux reference is given — check Arch Linux.**
+Termux's package system is closely modelled on Arch — the PKGBUILD will give you deps,
+source URL, configure flags, patches, and submodule quirks almost directly translatable
+to `build.sh`.
+
+**Where to find the Arch package:**
+- https://archlinux.org/packages/ — official packages
+- https://aur.archlinux.org/ — AUR (community packages)
+- https://gitlab.archlinux.org/archlinux/packaging/packages/ — source with patches
+
+**Also always check if Termux already has something related:**
+- https://github.com/termux/termux-packages/tree/master/packages
+- https://github.com/termux/termux-packages/tree/master/x11-packages
+- https://github.com/termux/termux-packages/tree/master/root-packages
+
+**What to extract from the Arch PKGBUILD:**
+
+| Arch field | Maps to Termux |
+|---|---|
+| `depends` | `TERMUX_PKG_DEPENDS` (map pkg names to Termux equivalents) |
+| `makedepends` | `TERMUX_PKG_BUILD_DEPENDS` |
+| `optdepends` | `TERMUX_PKG_RECOMMENDS` |
+| `source` | `TERMUX_PKG_SRCURL` + `TERMUX_PKG_SHA256` |
+| `pkgver` | `TERMUX_PKG_VERSION` |
+| `pkgrel` | `TERMUX_PKG_REVISION` |
+| `url` | `TERMUX_PKG_HOMEPAGE` |
+| `license` | `TERMUX_PKG_LICENSE` (use SPDX identifier) |
+| `-D` flags in `build()` | `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` |
+| `.patch` files in `prepare()` | Reuse or adapt as Termux patches |
+| `git submodule` in `prepare()` | Use `git+https://...` as `TERMUX_PKG_SRCURL`, handle submodules in `termux_step_post_get_source` |
+
+**Package name mapping — common differences:**
+
+| Arch | Termux |
+|---|---|
+| `glib2` | `glib` |
+| `cairo` | `libcairo` |
+| `gobject-introspection` (makedep) | `g-ir-scanner` (build dep) + `gobject-introspection` (runtime dep) |
+| `gtk3`, `gtk4` | same |
+| `libpeas` | same |
+
+After gathering info from Arch, also read the upstream `README`/`meson.build`/`CMakeLists.txt`
+to identify features that won't work on Android (udev, systemd, polkit, hardware X11 modules)
+that Arch doesn't need to worry about.
+
+### Step 2 — Create `build.sh`
+
+Translate the Arch PKGBUILD into a Termux `build.sh`. Example — `gedit`:
+
+```bash
+# Arch: url + pkgdesc + license + pkgver
+TERMUX_PKG_HOMEPAGE=https://gedit-technology.github.io/apps/gedit/
+TERMUX_PKG_DESCRIPTION="GNOME Text Editor"
+TERMUX_PKG_LICENSE="GPL-2.0"
+TERMUX_PKG_MAINTAINER="@termux"
+TERMUX_PKG_VERSION="50.0"
+
+# Arch source was git+https with submodules — use same in Termux
+TERMUX_PKG_SRCURL="git+https://gitlab.gnome.org/World/gedit/gedit"
+TERMUX_PKG_GIT_BRANCH="${TERMUX_PKG_VERSION}"
+TERMUX_PKG_AUTO_UPDATE=true
+
+# Arch depends → TERMUX_PKG_DEPENDS (map names: cairo→libcairo, glib2→glib, etc.)
+TERMUX_PKG_DEPENDS="gdk-pixbuf, glib, gobject-introspection, gsettings-desktop-schemas, gspell, gtk3, libcairo, libgedit-amtk, libgedit-gfls, libgedit-gtksourceview, libgedit-tepl, libpeas, pango"
+
+# Arch makedepends → TERMUX_PKG_BUILD_DEPENDS (gobject-introspection → g-ir-scanner + glib-cross)
+TERMUX_PKG_BUILD_DEPENDS="g-ir-scanner, glib-cross"
+
+# Arch optdepends → TERMUX_PKG_RECOMMENDS
+TERMUX_PKG_RECOMMENDS="gedit-help"
+
+# GIR settings (needed because gedit uses gobject-introspection)
+TERMUX_PKG_VERSIONED_GIR=false
+TERMUX_PKG_DISABLE_GIR=false
+
+# Arch build() -D flags → TERMUX_PKG_EXTRA_CONFIGURE_ARGS (drop gtk_doc, tests)
+TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+-Dgtk_doc=false
+"
+
+termux_step_pre_configure() {
+    termux_setup_gir
+    termux_setup_glib_cross_pkg_config_wrapper
+}
+```
+
+Subpackage (`gedit-help.subpackage.sh`) for optional large content:
+```bash
+TERMUX_SUBPKG_INCLUDE="share/help/"
+TERMUX_SUBPKG_DESCRIPTION="Gedit help files"
+TERMUX_SUBPKG_PLATFORM_INDEPENDENT=true
+```
+
+**Key translation decisions shown here:**
+- `gtk_doc=false` — never build docs in Termux
+- `require_all_tests=true` removed — never run tests during cross-compilation
+- `gobject-introspection` makedep splits into `g-ir-scanner` (build) + runtime dep
+- `glib-cross` added alongside `glib` — needed for cross pkg-config wrapper
+- Help files split into a subpackage — keeps main install size small
+
+Minimum required variables for any package:
+
+```bash
+TERMUX_PKG_HOMEPAGE=""
+TERMUX_PKG_DESCRIPTION=""
+TERMUX_PKG_LICENSE=""
+TERMUX_PKG_MAINTAINER="@termux"
+TERMUX_PKG_VERSION=""
+TERMUX_PKG_SRCURL=""
+TERMUX_PKG_SHA256=""
+TERMUX_PKG_DEPENDS=""
+```
+
+Choose the right build system setup function (call in `termux_step_pre_configure` if needed):
+- CMake → `termux_setup_cmake` (usually auto-detected)
+- Meson → `termux_setup_meson`; also add `export TERMUX_MESON_ENABLE_SOVERSION=1` for libraries
+- Vala → add `valac` to `TERMUX_PKG_BUILD_DEPENDS`; enable vapi unless it causes build failures
+- Rust → `termux_setup_rust`
+- Go → `termux_setup_golang`
+- Node → `termux_setup_nodejs`
+
+### Step 3 — Identify What Needs Patching
+
+Common issues to look for:
+- Hardcoded `/usr`, `/etc`, `/var`, `/tmp` paths → replace with `$PREFIX` equivalents
+- Use of `glob`/`globfree` → missing in Bionic; needs `-landroid-glob` + `libandroid-glob` dep
+- Use of `getpwuid`, `getgrgid` → limited in Bionic
+- `execinfo.h` / `backtrace()` → not available
+- Assuming `/proc/self/exe` or other `/proc` entries
+- Features that require X11, D-Bus, systemd, udev, logind → disable with CMake/meson flags first
+
+### Step 4 — Write Minimal Patches
+
+**Rules:**
+1. Make the fewest changes necessary — do not refactor
+2. Never break existing logic or features that work on Linux
+3. Wrap Android-specific code in `#ifdef __ANDROID__` or `#ifdef __BIONIC__` blocks
+4. Only create a Termux-specific reimplementation if the changes would be so massive that future version upgrades become impractical
+5. Don't indent unnecessarily — extra whitespace creates noise in patch context lines
+6. Disable features that are impossible on Android rather than trying to emulate them, *unless* that feature is required by other components
+
+**One patch per problem — never bundle unrelated changes into one file.**
+Split patches by their purpose, for example:
+
+| Patch file | What it fixes |
+|---|---|
+| `0001-fix-glob-for-android.patch` | Link against `libandroid-glob` |
+| `0002-disable-udev.patch` | Make udev optional via build flag |
+| `0003-fix-hardcoded-paths.patch` | Replace `/usr`, `/etc`, `/tmp` with `@TERMUX_PREFIX@` |
+| `0004-disable-systemd.patch` | Guard systemd includes behind `HAVE_SYSTEMD` |
+
+This makes each patch self-contained — when upgrading to a new upstream version, you can
+apply, skip, or update each patch independently without untangling unrelated changes.
+
+**Patch format — Unified diff:**
+```
+--- a/path/to/file.c
++++ b/path/to/file.c
+@@ -N,M +N,M @@
+ context line
+-removed line
++added line
+ context line
+```
+
+Generated with `git diff` or `diff -u`. Save with the helper script (see below).
+
+### Step 5 — Install `savepatch` (one-time setup)
+
+`savepatch` is a small bash helper bundled with this skill. It takes a git commit hash,
+derives a numbered filename from the commit subject, and writes the patch to a `patches/`
+folder. Install it once on your machine:
+
+```bash
+# Copy from the skill's scripts folder to somewhere on your PATH
+cp /path/to/termux-porting/scripts/savepatch ~/.local/bin/savepatch
+chmod +x ~/.local/bin/savepatch
+```
+
+Or if you have the `.skill` file installed, the script is at:
+`~/.config/claude/skills/termux-porting/scripts/savepatch`
+
+**Usage:**
+```bash
+savepatch <commit-hash>
+# Example:
+savepatch 43184d474a753ede9c2ccecb1396e24604bd613e
+# → saves patches/0001-termux-fix-glob-for-android-bionic.patch
+```
+
+It auto-increments the numeric prefix (`0001-`, `0002-`, ...) based on existing files in
+`patches/`, and derives the filename from the commit subject line.
+
+---
+
+## Common Cross-Compilation Errors & Fixes
+
+### `ld.lld: error: undefined symbol: glob, globfree`
+```bash
+# In termux_step_pre_configure:
+LDFLAGS+=" -landroid-glob"
+# In build.sh:
+TERMUX_PKG_DEPENDS+=" libandroid-glob"
+```
+
+### Missing `__environ` / `environ`
+Add `LDFLAGS+=" -landroid-support"` and depend on `libandroid-support`.
+
+### `error: 'execinfo.h' file not found`
+Disable backtraces via configure flag, or patch with `#ifdef __BIONIC__` guard.
+
+### Hardcoded `/usr` or `/etc` paths
+Patch with `$TERMUX_PREFIX` (which expands to the right path at build time), or pass
+`-DCMAKE_INSTALL_PREFIX=$TERMUX_PREFIX` (already done automatically by the build system).
+
+### Wayland cross-compilation
+Use `termux_setup_pkg_config_wrapper` in `termux_step_pre_configure` to redirect pkg-config
+to Termux's cross libs, preventing the host's Wayland libs from being picked up.
+
+---
+
+## KDE / Qt Packages
+
+See [references/kde-porting.md](references/kde-porting.md) for full details.
+
+Quick checklist:
+- Set `-DCMAKE_SYSTEM_NAME=Linux` to prevent KDE from detecting Android and disabling features
+- Use `-DKDE_INSTALL_QMLDIR=lib/qt6/qml` and `-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins`
+- For any package using `kconfig_compiler_kf6`, add `kf6-kconfig-cross-tools` to `TERMUX_PKG_BUILD_DEPENDS`
+  and conditionally set `-DKF6_HOST_TOOLING=$TERMUX_PREFIX/opt/kf6/cross/lib/cmake/`
+- Disable hardware modules like `-DBUILD_KCM_MOUSE_X11=OFF` where not applicable
+
+---
+
+## GObject Introspection (GIR)
+
+GIR cannot be cross-compiled directly. When a package requires GIR:
+
+**Tell the user** they need to generate it on their Linux PC (won't work on other OSes):
+
+1. Install all package dependencies on the Linux PC
+2. `export GI_SCANNER_DEBUG=save-temps`
+3. Compile the package normally (configure+make, meson+ninja, etc.)
+4. In the build folder, find directories named `tmp-introspectedXXXXXXXX`
+5. Inside each, rename the `.c` file's corresponding `dump.xml` to match the `.c` filename but with `.xml` extension
+6. Place the `.xml` file into `$TERMUX_PKG_BUILDER_DIR/gir/${TERMUX_PKG_VERSION##*:}/`
+
+Provide the user with exact install commands for their distro (apt/pacman/dnf) for all required dependencies.
+
+---
+
+## Package Naming & Finding Packages
+
+Termux generally uses the same package names as Arch Linux. To verify:
+- Check folder names at: `https://github.com/termux/termux-packages` under `packages/`, `root-packages/`, and `x11-packages/`
+- Reference how Arch Linux maintains their packages; Termux sometimes reuses Arch patches
+
+---
+
+## Porting Problems Reference
+
+For comprehensive solutions to common Android/Bionic issues, udev/polkit/systemd disabling
+patterns, RTLD flag differences, and Android guard macro usage, read
+[references/porting-problems.md](references/porting-problems.md).
+
+---
+
+## Step 6 — Create the Package Folder Structure
+
+Once `build.sh` and all patches are ready, create the correct folder inside the
+`termux-packages` repo clone. Choose the right channel:
+
+| Channel | Folder | When to use |
+|---|---|---|
+| Main | `packages/<pkgname>/` | CLI tools, libraries, most packages |
+| X11 | `x11-packages/<pkgname>/` | GUI apps needing X11/Wayland display |
+| Root | `root-packages/<pkgname>/` | Packages requiring root access |
+
+The folder layout:
+
+```
+packages/foo/
+├── build.sh          ← package metadata + build steps
+├── 0001-some-fix.patch
+├── 0002-another-fix.patch
+└── foo-dev.subpackage.sh   ← optional, for -dev subpackages
+```
+
+Patches go directly alongside `build.sh` — no subdirectory needed. The build system
+applies all `*.patch` files in the package folder automatically at `termux_step_patch_package`.
+
+---
+
+## Step 7 — Test the Build
+
+After setting up the folder, tell the user how to test it inside `package-builder`:
+
+```bash
+# Pull the builder image (once)
+docker pull ghcr.io/termux/package-builder:latest
+
+# Build the package (from your termux-packages repo root)
+./build-package.sh -a aarch64 foo
+
+# Or with deps installed from repo instead of built:
+./build-package.sh -a aarch64 -I foo
+```
+
+Common arch values: `aarch64` (default, most devices), `arm`, `x86_64`, `i686`.
+
+After giving the build command, **always ask the user:**
+
+> "Did this patch work? 🙂"
+
+---
+
+## Step 8 — Patch Feedback Loop
+
+### If the user says YES ✅
+
+Each logical fix should be its own commit and its own patch file. Commit and save them one at a time:
+
+```bash
+# For each individual fix, stage only the relevant files
+git add path/to/changed/file.c meson.build   # only files for THIS fix
+git commit -m "termux: fix glob for android bionic"
+
+# Save that specific commit as a patch
+savepatch $(git rev-parse HEAD)
+# → saves e.g. patches/0001-termux-fix-glob-for-android-bionic.patch
+```
+
+Repeat for each separate fix — one commit, one patch file:
+```bash
+git add meson_options.txt src/udev-manager.c
+git commit -m "termux: make udev optional"
+savepatch $(git rev-parse HEAD)
+# → patches/0002-termux-make-udev-optional.patch
+```
+
+Never mix unrelated changes into a single commit/patch. Good commit message prefixes:
+- `termux: fix ...` for Bionic/Android compat fixes
+- `termux: disable ...` for features being turned off
+- `termux: replace hardcoded paths` for path patches
+
+Once all patches are saved, copy them all into the package folder alongside `build.sh`:
+
+```bash
+cp patches/*.patch ~/termux-packages/x11-packages/foo/
+# (or packages/foo/ or root-packages/foo/)
+```
+
+### If the user says NO ❌
+
+Ask the user to share the full error log. Then:
+1. Read the error carefully — identify whether it's a linker error, missing header, configure
+   failure, runtime crash, or something else
+2. Diagnose using the error reference in [references/porting-problems.md](references/porting-problems.md)
+3. Propose a targeted fix — a new or updated patch, a new configure flag, or a new dependency
+4. Walk the user through applying the fix
+5. Ask them to rebuild and **ask again: "Did this patch work?"**
+
+Repeat this loop until the build succeeds and the package installs and runs correctly.
+
+---
+
+## Build Variables Reference
+
+Read [references/build-variables.md](references/build-variables.md) for the full list of
+`TERMUX_PKG_*` and `TERMUX_*` variables, and [references/build-functions.md](references/build-functions.md)
+for all utility and step functions.
