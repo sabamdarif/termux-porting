@@ -40,6 +40,68 @@ using Android NDK on top of the latest Ubuntu LTS. Key variable: `$TERMUX_PREFIX
 
 ## Workflow: Porting a New Package
 
+### Step 0 — Verify Workspace Structure
+
+**Before doing anything else, confirm the user has the correct directory layout.**
+Ask them to run `ls` in their root working folder and check that it matches this structure:
+
+```
+<ROOT-FOLDER>/
+├── <package-source-dir>/     ← upstream source code (cloned or extracted)
+└── termux-packages/          ← user's fork of https://github.com/termux/termux-packages
+```
+
+**Both must be siblings under the same root folder — not nested inside each other.**
+
+If the structure is wrong or incomplete, **stop and tell the user exactly what to do**
+before proceeding. Use this exact guidance:
+
+---
+
+**If `termux-packages/` is missing:**
+```bash
+# Fork https://github.com/termux/termux-packages on GitHub first, then:
+git clone https://github.com/<your-username>/termux-packages.git
+```
+
+**If the package source directory is missing:**
+```bash
+# For a tarball release:
+wget https://example.com/foo-1.0.tar.gz
+tar xf foo-1.0.tar.gz
+# Results in foo-1.0/ next to termux-packages/
+
+# For a git repo:
+git clone https://github.com/upstream/foo.git
+# Results in foo/ next to termux-packages/
+```
+
+**If they are nested (e.g. source is inside `termux-packages/`):**
+```bash
+# Move the source out to the root folder:
+mv termux-packages/foo ../foo
+```
+
+**The correct layout should look like:**
+```
+my-porting-workspace/
+├── foo-1.0/               ← package source (name matches the package + version)
+└── termux-packages/       ← your fork
+    └── packages/
+    └── x11-packages/
+    └── root-packages/
+```
+
+The package folder for the new port goes inside the appropriate subdirectory of
+`termux-packages/` — **not** at the root level:
+- GUI/X11 apps → `termux-packages/x11-packages/<pkgname>/`
+- Root-only tools → `termux-packages/root-packages/<pkgname>/`
+- Everything else → `termux-packages/packages/<pkgname>/`
+
+**Do not proceed to Step 1 until this structure is confirmed.**
+
+---
+
 ### Step 1 — Research: Find the Best Reference
 
 **If the user says "this package is based on X" or "X is already in Termux" — do BOTH checks below, in order. Do not skip either.**
