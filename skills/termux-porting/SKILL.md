@@ -42,21 +42,46 @@ using Android NDK on top of the latest Ubuntu LTS. Key variable: `$TERMUX_PREFIX
 
 ### Step 1 — Research: Find the Best Reference
 
-**Priority order — stop at the first match:**
+**If the user says "this package is based on X" or "X is already in Termux" — do BOTH checks below, in order. Do not skip either.**
 
-**1. If the user mentions an existing Termux package as a reference — check that first.**
-It's the most direct guide: same build system, same environment, same conventions.
-Fetch it from the termux-packages repo and study its `build.sh` and patches before anything else:
+---
+
+**1. Check the Termux repo for the related package.**
+
+Fetch and read the existing package's `build.sh` and every patch file before writing a single line:
 
 ```
 https://github.com/termux/termux-packages/tree/master/packages/<pkgname>/
 https://github.com/termux/termux-packages/tree/master/x11-packages/<pkgname>/
+https://github.com/termux/termux-packages/tree/master/root-packages/<pkgname>/
 ```
 
-Extract from it: how deps are listed, which configure flags are set, which `termux_step_*`
-functions are used, how patches are named and structured. Model the new package after it.
+Extract from it:
+- How deps are listed (`TERMUX_PKG_DEPENDS`, `TERMUX_PKG_BUILD_DEPENDS`)
+- Which configure flags are set (`TERMUX_PKG_EXTRA_CONFIGURE_ARGS`)
+- Which `termux_step_*` functions are used and why
+- What patches exist and what problem each one solves
+- Any host build setup, GIR handling, or cross pkg-config wrappers
 
-**2. If no Termux reference is given — check Arch Linux.**
+The new package is likely a fork, plugin, or sibling of this package — it will need the same or very similar fixes. Reuse patches where applicable.
+
+**2. Also check Arch Linux for the same package — always, even when a Termux reference exists.**
+
+The Arch PKGBUILD will reveal deps and configure flags that the Termux package may not have
+(because Termux disabled features), upstream patches, and the canonical source URL:
+
+```
+https://archlinux.org/packages/<pkgname>/
+https://aur.archlinux.org/packages/<pkgname>/
+https://gitlab.archlinux.org/archlinux/packaging/packages/<pkgname>/
+```
+
+Cross-reference both. Termux tells you what to patch for Android; Arch tells you what the
+full upstream build looks like and what you may be missing.
+
+---
+
+**If no Termux reference is given — check Arch Linux only.**
 Termux's package system is closely modelled on Arch — the PKGBUILD will give you deps,
 source URL, configure flags, patches, and submodule quirks almost directly translatable
 to `build.sh`.

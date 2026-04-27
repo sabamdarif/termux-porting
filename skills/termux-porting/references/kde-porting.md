@@ -1,20 +1,34 @@
 # KDE / Qt Porting Reference
 
-## Standard Boilerplate — Copy This Into Every KDE Package
+## Standard Boilerplate — Verify Before Applying
 
-These three blocks go into **every** KDE/KF6 package without exception:
+**Do NOT blindly paste this boilerplate.** Before adding any of the three blocks below,
+check the package's source code to confirm each option is actually supported:
+
+| What to add | What to verify first |
+|---|---|
+| `extra-cmake-modules` in `BUILD_DEPENDS` | Search `CMakeLists.txt` for `find_package(ECM` or `include(ECMInstallIcons)` or any `ecm_*` macro call |
+| `-DCMAKE_SYSTEM_NAME=Linux` | Check `CMakeLists.txt` for `if(CMAKE_SYSTEM_NAME STREQUAL "Linux")` or `if(UNIX AND NOT APPLE)` — only add if the package gates features on this check |
+| `-DKDE_INSTALL_QMLDIR=lib/qt6/qml` | Search for `install(... DESTINATION ${KDE_INSTALL_QMLDIR}` or `qt_install_qml_files` — only add if the package installs QML files |
+| `-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins` | Search for `install(... DESTINATION ${KDE_INSTALL_QTPLUGINDIR}` — only add if the package installs Qt plugins |
+| `KF6_HOST_TOOLING` | Search `CMakeLists.txt` for `kconfig_compiler_kf6` or `find_package(KF6` — only add if the package uses KF6 framework modules that need host tools |
+
+Once verified, apply only what is actually needed:
 
 ```bash
-# extra-cmake-modules is required by virtually all KDE packages.
-# Add it to BUILD_DEPENDS alongside any other build-time deps.
+# Only if CMakeLists.txt uses find_package(ECM ...) or ecm_* macros:
 TERMUX_PKG_BUILD_DEPENDS="extra-cmake-modules, ..."
 
+# Only if CMakeLists.txt gates features on CMAKE_SYSTEM_NAME being "Linux":
+# Only if the package installs QML files (KDE_INSTALL_QMLDIR):
+# Only if the package installs Qt plugins (KDE_INSTALL_QTPLUGINDIR):
 TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
 -DCMAKE_SYSTEM_NAME=Linux
 -DKDE_INSTALL_QMLDIR=lib/qt6/qml
 -DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins
 "
 
+# Only if the package uses KF6 host tools (kconfig_compiler_kf6, etc.):
 termux_step_pre_configure() {
 	if [[ "$TERMUX_ON_DEVICE_BUILD" == "false" ]]; then
 		TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DKF6_HOST_TOOLING=$TERMUX_PREFIX/opt/kf6/cross/lib/cmake/"
