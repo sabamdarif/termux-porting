@@ -44,10 +44,39 @@ from `$TERMUX_PREFIX` and `$TERMUX_HOME`.
 | `<err.h>` / `err()`, `errx()` missing | Dep `libandroid-support` or provide inline stubs |
 | `nftw` / `ftw` missing | Patch to use `opendir`/`readdir` recursion |
 | `syslog` missing | Stub with `__android_log_print` or no-op |
+| `memfd_create` missing (API < 30) | Implement as `syscall()` — see below |
+
+### `memfd_create` missing (API < 30)
+
+`memfd_create(2)` was added to Bionic in API 30. On older API levels it exists in the
+kernel but not in libc. Implement it as a raw `syscall()` fallback:
+
+```c
+#if defined(__ANDROID__) && __ANDROID_API__ < 30
+#include <linux/memfd.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#ifndef MFD_ALLOW_SEALING
+#define MFD_ALLOW_SEALING 0x0002
+#endif
+
+#ifndef SYS_memfd_create
+#include <asm/unistd.h>
+#endif
+
+#define memfd_create(name, flags) syscall(SYS_memfd_create, name, flags)
+#endif
+```
+
+Place this block in the `.cpp`/`.c` file that calls `memfd_create`, before any
+other includes that might pull in a conflicting declaration. Also raise the API level
+if the rest of the package needs API 30+ features — otherwise this fallback lets you
+keep `TERMUX_PKG_API_LEVEL` at the default (24).
 
 ---
 
-## NDK / Compiler Errors
+
 
 ### Math library (`-lm`)
 
