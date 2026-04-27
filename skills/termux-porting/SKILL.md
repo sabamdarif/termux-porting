@@ -455,24 +455,32 @@ applies all `*.patch` files in the package folder automatically at `termux_step_
 
 ## Step 7 — Test the Build
 
-After setting up the folder, tell the user how to test it inside `package-builder`:
+**Never run the build yourself. Always tell the user to run it and then stop and wait.**
+
+Once the package folder is ready, give the user this command and ask them to run it:
 
 ```bash
-# Pull the builder image (once)
-docker pull ghcr.io/termux/package-builder:latest
+# From your termux-packages repo root:
+./build-package.sh -a aarch64 <pkgname>
 
-# Build the package (from your termux-packages repo root)
-./build-package.sh -a aarch64 foo
-
-# Or with deps installed from repo instead of built:
-./build-package.sh -a aarch64 -I foo
+# If dependencies are already in the Termux repo (faster):
+./build-package.sh -a aarch64 -I <pkgname>
 ```
 
-Common arch values: `aarch64` (default, most devices), `arm`, `x86_64`, `i686`.
+Common arch values: `aarch64` (most devices, default), `arm`, `x86_64`, `i686`.
 
-After giving the build command, **always ask the user:**
+If the Docker builder image hasn't been pulled yet:
+```bash
+docker pull ghcr.io/termux/package-builder:latest
+```
 
-> "Did this patch work? 🙂"
+After giving the command, **stop completely and ask the user:**
+
+> "Please run that now and let me know what happens — paste the full output if there's an error."
+
+**Do not proceed, do not guess what might happen, do not pre-emptively suggest fixes.**
+Wait for the user to report back with either a success or the actual build log.
+Everything after this point depends entirely on what the real build output says.
 
 ---
 
@@ -522,7 +530,7 @@ Ask the user to share the full error log. Then:
    for build system, language runtime, or complex dependency issues
 3. Propose a targeted fix — a new or updated patch, a new configure flag, or a new dependency
 4. Walk the user through applying the fix
-5. Ask them to rebuild and **ask again: "Did this patch work? 🙂"**
+5. Tell the user to run `./build-package.sh -a aarch64 <pkgname>` again, then **stop and wait for them to report back**.
 
 There is always a solution. Repeat this loop until the build succeeds and the package
 installs and runs correctly.
