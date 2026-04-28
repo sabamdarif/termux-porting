@@ -5,7 +5,8 @@ require compiling a full Chromium engine. This is the most complex porting scena
 in Termux due to Chromium's massive codebase and long build times.
 
 **Credit:** This entire approach was pioneered by [@licy183](https://github.com/licy183)
-who ported Chromium and code-oss to Termux. Study their work as the canonical reference:
+who ported Chromium and code-oss to Termux. Always treat their packages as the
+canonical reference:
 - https://github.com/termux/termux-packages/tree/master/x11-packages/chromium-host-tools
 - https://github.com/termux/termux-packages/tree/master/x11-packages/chromium
 
@@ -14,47 +15,52 @@ who ported Chromium and code-oss to Termux. Study their work as the canonical re
 ## Why Three Separate Packages
 
 Chromium takes **6+ hours** to build. GitHub Actions has a **6-hour hard limit** per
-workflow run. A single `build.sh` is impossible.
-
-The solution is to split the build into three packages built in sequence:
+workflow run. A single `build.sh` is impossible. The solution:
 
 ```
 Package 1: chromium-host-tools
   → Builds: V8 snapshot tools, code generators, SwiftShader, PDFium
   → Output: $TERMUX_PREFIX/opt/chromium-host-tools/
-  → Build time: ~3–4 hours
+  → Build time: ~3-4 hours
 
-Package 2: chromium  (depends on chromium-host-tools)
-  → Builds: the actual chrome binary, using prebuilt tools from Package 1
+Package 2: chromium  (TERMUX_PKG_BUILD_DEPENDS="chromium-host-tools, ...")
+  → Builds: the actual chrome binary, reusing prebuilts from Package 1
   → Output: $TERMUX_PREFIX/lib/chromium/
-  → Build time: ~4–5 hours
+  → Build time: ~4-5 hours
 
 Package 3: your-electron-app  (depends on chromium or electron)
-  → Builds: the app layer on top of the compiled Chromium/Electron engine
-  → Build time: varies
+  → Builds: the app layer on top of the compiled engine
 ```
-
-Each package fits within the 6-hour limit because it only does part of the work.
 
 ---
 
 ## Package 1 — `chromium-host-tools`
 
-### What it builds
+### Purpose and outputs
 
-Host-side (x86_64) tools that Chromium's build system needs to run during the
-cross-compilation of the actual `chrome` binary:
+Builds **host-side tools** (x86_64) and **prebuilt artifacts** needed by the main
+chromium cross-compilation. Everything goes to `$TERMUX_PREFIX/opt/chromium-host-tools/`.
 
-- **V8 tools:** `mksnapshot`, `torque`, `bytecode_builtins_list_generator`,
-  `gen-regexp-special-case` — generate V8 snapshots and bytecode
-- **Host generators:** `make_top_domain_list_variables`, `generate_colors_info`,
-  `character_data_generator`, `root_store_tool`, `transport_security_state_generator`,
-  `top_domain_generator`
-- **SwiftShader** — software Vulkan renderer (`.so` + ICD JSON)
-- **PDFium** — compiled as a static library (`libpdfium.a`)
-- **V8 snapshot data:** `snapshot_blob.bin`, `v8_context_snapshot.bin`
+**V8 tools** (in `$cr_v8_toolchain/` subdir):
+- `mksnapshot` — generates V8 heap snapshots
+- `torque` — V8 Torque language compiler
+- `bytecode_builtins_list_generator`
+- `gen-regexp-special-case`
 
-All outputs go to `$TERMUX_PREFIX/opt/chromium-host-tools/`.
+**Host generators** (in `host/` subdir) — full list from `host-tools.txt`:
+```
+host/brotli, host/flatc, host/cppgen_plugin, host/ipc_plugin
+host/nasm, host/protoc, host/protoc-gen-js, host/protozero_plugin
+host/wayland_scanner
+host/character_data_generator, host/generate_colors_info
+host/make_top_domain_list_variables, host/root_store_tool
+host/top_domain_generator, host/transport_security_state_generator
+```
+
+**Prebuilt data files** (root of opt dir):
+- `snapshot_blob.bin`, `v8_context_snapshot.bin`
+- `libvk_swiftshader.so`, `vk_swiftshader_icd.json`
+- `obj/third_party/pdfium/libpdfium.a`
 
 ### Key `build.sh` variables
 
@@ -66,374 +72,344 @@ TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true
 TERMUX_PKG_EXCLUDED_ARCHES="i686"
 ```
 
-### Patch organization
+---
 
-Chromium-host-tools maintains three patch directories applied in `termux_step_post_get_source`:
+## Patch Organization (`cr-patches/`)
+
+The `0000-patches-desc` file defines the numbering scheme — follow it strictly:
 
 ```
-cr-patches/      — Chromium-specific Termux/Android/Bionic fixes (1000+ series)
-                   Compiler patches (0xxx), Chromium core (1xxx), V8 (15xx),
-                   ANGLE (16xx), SwiftShader (17xx), third-party libs (20xx), etc.
-cxx-patches/     — C++23 compatibility fixes for base, chrome, blink, mojo, etc.
-jumbo-patches/   — Unified/jumbo build fixes (group-base, net, v8, blink, etc.)
+0001-0999  Building system / toolchain patches
+1001-1499  Chromium core (base, content, net, services, ui, chrome/)
+1500-1599  ANGLE, blink, SwiftShader, V8
+1601-1699  ANGLE only
+1700-1799  SwiftShader only
+2001-2999  Third-party bundled libraries
+2101-2199  Mixed / cross-component patches
+6001-6999  Cherry-picks or reverts of upstream commits
+7001-7999  Compiler feature/bug fixes
+8001-8999  Missing includes or namespace fixes
+9001-9999  chromium package only — prebuilt integration patches
 ```
 
-Apply all three in order:
-```bash
-termux_step_post_get_source() {
-    for dir in cxx-patches cr-patches jumbo-patches; do
-        for f in $(find "$TERMUX_PKG_BUILDER_DIR/$dir" -maxdepth 1 \
-                       -type f -name '*.patch' | sort); do
-            echo "Applying patch: $(basename $f)"
-            patch -p1 --silent < "$f"
-        done
-    done
+### What each category actually does
 
-    # Replace vendored libs with system ones where possible
-    python3 build/linux/unbundle/replace_gn_files.py \
-        --system-libraries fontconfig
+**0001-0007 Compiler/toolchain:**
+- `0001` — Set Android target triple in the NDK toolchain
+- `0002` — Disable Clang warnings that become errors
+- `0003` — Use custom libc++ for V8 builds
+- `0004` — Fix Clang lib directory path
+- `0005` — Set custom Rust ABI target triple
+- `0006` — Fix Rust dependency resolution
+- `0007` — Disable ELF CREL relocations (not supported by Android linker)
 
-    # Free up disk space — the tarball is huge
-    rm -f "$TERMUX_PKG_CACHEDIR/chromium-$TERMUX_PKG_VERSION-lite.tar.xz"
-}
-```
+**1001-1021 Chromium core — the essential Termux fixes:**
 
-### Custom GN toolchain templates
+| Patch | What it does |
+|---|---|
+| `1001-disable-sandbox` | Appends `--no-sandbox` at startup via `#ifdef __TERMUX__`; removes sandbox-disable warnings (setuid sandbox blocked by Android SELinux) |
+| `1002-disable-shm` | Disables `/dev/shm` usage under `__TERMUX__` (Android blocks it) |
+| `1003-fix-type-for-inotify` | Uses `uint32_t` for inotify watch descriptor (matches Bionic) |
+| `1005-impl-dns` | Replaces Linux DNS config reader with Fuchsia stub; hardcodes `8.8.8.8` as nameserver (Android 8+ blocks `getprop net.dns*`) |
+| `1006-impl-scoped-file` | Disables Android fdsan via `dlopen("libc.so")` + `android_fdsan_set_error_level` |
+| `1007-impl-sysinfo` | Implements `HardwareModelName()` using `__system_property_get` for Termux |
+| `1008-no-futimes` | Uses `futimens` instead of `futimes` (missing from Bionic API < 26) |
+| `1011-no-set-process-title` | Disables `setproctitle` (not in Bionic) |
+| `1012-redefine-termios2` | Guards `termios2` include under `!defined(__TERMUX__)` |
+| `1013-1017 *-fix-dynamic-loaded-libraries` | Replaces versioned sonames (`.so.0`, `.so.1`) with unversioned `.so` in dlopen calls (Termux has no versioned symlinks): libsecret, libunity, libgio, libgdk_pixbuf, libgdk-3, libgtk-3/4, libXcursor, libX11-xcb |
+| `1018-no-landlock` | Disables Landlock sandbox check (unavailable in Android kernel) |
+| `1019-dummy-hid-service` | Provides `HidServiceDummy` returning null (no `/dev/input` without root) |
+| `1020-no-pthread-mutexattr-protocol` | Disables priority-inheritance locks (not in Bionic) |
+| `1021-net-address-tracker` | Android SELinux blocks NETLINK_ROUTE multicast and RTM_GETLINK; falls back to one-shot dump and infers online interfaces from assigned addresses |
 
-Chromium uses GN (not CMake/Meson). A custom toolchain is required to point GN at
-the NDK cross-compiler for the target and the host clang for host tools.
+**1501-1503 V8:**
+- `1502` — `memfd_create` syscall fallback for API < 30
 
-Two template files live in `toolchain-template/`:
+**1601 ANGLE:**
+- Removes Android JNI calls (not needed for desktop OpenGL)
 
-**`host-toolchain.gn.in`** — host (x86_64) toolchain, used by both packages:
+**1701-1703 SwiftShader:**
+- `1701` — Replaces `posix_spawn` with `fork/exec` for API < 28
+- `1702` — Unversioned `.so` dlopen for SwiftShader deps
+- `1703` — Removes Android-specific code paths
+
+**2001-2021 Third-party libs — repeating patterns:**
+
+| Pattern | Affected libraries |
+|---|---|
+| `memfd_create` syscall fallback (API < 26 or < 30) | weston (2001), wayland (2003), crashpad (2007), Ozone/Wayland (1016) |
+| `posix_spawn` → `fork/exec` fallback | crashpad (2008), SwiftShader (1701) |
+| `!defined(__TERMUX__)` guard on `#ifdef __ANDROID__` | minigbm (2013), perfetto (2014), tflite (2019), vk-layers (2017), vulkan-utility-libs |
+| `pthread_getaffinity_np` removed | dav1d (2010) |
+| `elf_prstatus` struct guard | breakpad (2004) |
+| Missing ELF symbol visibility macros | crashpad (2005) |
+| `getdtablesize` removed | crashpad (2006) |
+| cpuinfo ARM properties direct include | cpuinfo (2009) |
+| `aligned_alloc` → `memalign` | dawn (2016) |
+| Android JNI removed | dawn (2012) |
+| Thread name via `prctl(PR_GET_NAME)` | perfetto (2015) |
+| `lutimes` missing on Android | unrar (2018) |
+| ATrace profiler removed | tflite (2019) |
+| libsync API guard | libsync (2021) |
+
+**2101-2103 Mixed:**
+- `2101` — Guards `execinfo.h`/`backtrace()` behind `__GLIBC__` (not in Bionic)
+- `2102` — EGL platform detection: adds `!defined(__TERMUX__)` to Android EGL path guard in 4 header copies (khronos, angle, dawn, angle/glmark2)
+- `2103` — PulseAudio: `libpulse.so` instead of `libpulse.so.0` for both Chromium media and WebRTC
+
+**The `__TERMUX__` vs `__ANDROID__` decision rule:**
+- Use `#ifdef __TERMUX__` when Termux needs behaviour different from **both** Linux and Android
+- Use `defined(__ANDROID__) && !defined(__TERMUX__)` when Android-specific code (JNI, ATrace, system properties, Android logging) must NOT run in Termux
+
+---
+
+## GN Build System and Custom Toolchains
+
+Chromium uses GN (Generate Ninja). Configuration is entirely through `.gn` files
+and `args.gn` — not CMake or Meson.
+
+### Two toolchain templates (in `toolchain-template/`)
+
+**`host-toolchain.gn.in`** — x86_64 host toolchain (identical in both packages):
 ```gn
 import("//build/config/sysroot.gni")
 import("//build/toolchain/gcc_toolchain.gni")
 
 gcc_toolchain("host") {
-  cc  = "@HOST_CC@"
-  cxx = "@HOST_CXX@"
-  ld  = "@HOST_LD@"
-  ar  = "@HOST_AR@"
-  nm  = "@HOST_NM@"
+  cc = "@HOST_CC@";  cxx = "@HOST_CXX@"
+  ld = "@HOST_LD@";  ar = "@HOST_AR@";  nm = "@HOST_NM@"
   toolchain_args = {
-    current_os     = "linux"
-    current_cpu    = "x64"
+    current_os = "linux";  current_cpu = "x64"
     v8_current_cpu = "@V8_CURRENT_CPU@"
-    is_clang       = @HOST_IS_CLANG@
-    sysroot        = "@HOST_SYSROOT@"
+    is_clang = @HOST_IS_CLANG@
+    sysroot = "@HOST_SYSROOT@"
   }
 }
 ```
 
-**`v8-toolchain.gn.in`** — V8 snapshot toolchain (only needed for 32-bit ARM target):
+**`v8-toolchain.gn.in`** — V8 snapshot toolchain (only needed for arm32):
 ```gn
 gcc_toolchain("@V8_TOOLCHAIN_NAME@") {
-  cc  = "@V8_CC@"
-  cxx = "@V8_CXX@"
-  ld  = "@V8_LD@"
-  ar  = "@V8_AR@"
-  nm  = "@V8_NM@"
+  cc = "@V8_CC@";  cxx = "@V8_CXX@"
+  ld = "@V8_LD@";  ar = "@V8_AR@";  nm = "@V8_NM@"
   toolchain_args = {
-    current_os     = "linux"
+    current_os = "linux"
     current_cpu    = "@V8_CURRENT_CPU@"
     v8_current_cpu = "@V8_V8_CURRENT_CPU@"
-    is_clang       = @V8_IS_CLANG@
-    sysroot        = "@V8_SYSROOT@"
+    is_clang = @V8_IS_CLANG@
+    sysroot  = "@V8_SYSROOT@"
   }
 }
 ```
 
-Placeholders are filled with `sed` during `termux_step_configure`.
+### V8 toolchain selection by arch
 
-### Merged sysroot pattern
+```bash
+if [ "$TERMUX_ARCH" = "aarch64" ]; then
+    _target_cpu="arm64";  _v8_toolchain_name="host"
+elif [ "$TERMUX_ARCH" = "arm" ]; then
+    # arm32: V8 snapshots must run on x86, so install i386 sysroot
+    build/linux/sysroot_scripts/install-sysroot.py --arch=i386
+    _target_cpu="arm";  _v8_current_cpu="x86"
+    _v8_toolchain_name="clang_x86_v8_arm"
+    _v8_sysroot_path="$_i386_sysroot_path"
+elif [ "$TERMUX_ARCH" = "x86_64" ]; then
+    _target_cpu="x64";  _v8_toolchain_name="host"
+fi
+```
 
-Chromium needs a single sysroot containing both NDK headers/libs AND Termux-installed
-library headers. Build it manually:
+---
+
+## Package 2 — The Four 9xxx Prebuilt Integration Patches
+
+These patches are **unique to the `chromium` package** and are the core of the
+split-build strategy. They replace live GN `compiled_action()` rules with copy-from-prebuilt stubs.
+
+**`9001` — V8 context snapshot:**
+Wraps original `generate_v8_context_snapshot` in `if (use_v8_context_snapshot && false)`
+to disable it, then adds a new action that copies
+`$TERMUX_PREFIX/opt/chromium-host-tools/snapshot_blob.bin` instead.
+
+**`9002` — Host code generators:**
+Adds `compiled_action_prebuilt()` template — identical to `compiled_action()` but
+resolves tool path to `@TERMUX_PREFIX@/opt/chromium-host-tools/host/<name>`.
+Applied to: `generate_chrome_colors_info`, `character_data`, `gen_root_store_inc`,
+`generate_transport_security_state`, `generate_top_domains_trie`,
+`generate_top_domain_list_variables_file`.
+
+**`9003` — V8 generators:**
+Replaces deps on `torque`, `mksnapshot`, `bytecode_builtins_list_generator`,
+`gen-regexp-special-case` with copy actions pointing to the host-tools opt dir.
+Uses `if (false) { ... }` blocks to disable original build-from-source deps.
+
+**`9004` — PDFium prebuilt:**
+Replaces `component("pdfium")` with `group("pdfium")` that links against:
+`@TERMUX_PREFIX@/opt/chromium-host-tools/obj/third_party/pdfium/libpdfium.a`
+
+### SwiftShader prebuilt override
+
+`third_party_override/swiftshader/src/Vulkan/` contains a replacement `BUILD.gn`
+that copies `libvk_swiftshader.so` and `vk_swiftshader_icd.json` from the
+chromium-host-tools opt dir instead of recompiling SwiftShader.
+
+In `termux_step_pre_configure`:
+```bash
+mv $TERMUX_PKG_SRCDIR/third_party/swiftshader $TERMUX_PKG_SRCDIR/third_party/swiftshader.unused
+mkdir -p $TERMUX_PKG_SRCDIR/third_party/swiftshader/
+cp -Rf $TERMUX_PKG_BUILDER_DIR/third_party_override/swiftshader/* \
+       $TERMUX_PKG_SRCDIR/third_party/swiftshader/
+```
+
+### Version guard
+
+```bash
+local version_tools=$(. $TERMUX_SCRIPTDIR/x11-packages/chromium-host-tools/build.sh
+                      echo ${TERMUX_PKG_VERSION})
+if [ "${version_tools}" != "${TERMUX_PKG_VERSION}" ]; then
+    termux_error_exit "Version mismatch between chromium-host-tools and chromium."
+fi
+```
+
+---
+
+## Merged Sysroot Pattern
+
+Chromium needs a unified sysroot containing both NDK headers and all Termux library
+headers/libs. Build it manually in `termux_step_configure`:
 
 ```bash
 if [ ! -d "$TERMUX_PKG_CACHEDIR/sysroot-$TERMUX_ARCH" ]; then
     mkdir -p $TERMUX_PKG_TMPDIR/sysroot/usr/{include,lib,bin}
     pushd $TERMUX_PKG_TMPDIR/sysroot
-
-    # NDK headers and libs
     cp -R $TERMUX_STANDALONE_TOOLCHAIN/sysroot/usr/include/* usr/include
     cp -R $TERMUX_STANDALONE_TOOLCHAIN/sysroot/usr/include/$TERMUX_HOST_PLATFORM/* usr/include
     cp -R $TERMUX_STANDALONE_TOOLCHAIN/sysroot/usr/lib/$TERMUX_HOST_PLATFORM/$TERMUX_PKG_API_LEVEL/* usr/lib/
     cp "$TERMUX_STANDALONE_TOOLCHAIN/sysroot/usr/lib/$TERMUX_HOST_PLATFORM/libc++_shared.so" usr/lib/
     cp "$TERMUX_STANDALONE_TOOLCHAIN/sysroot/usr/lib/$TERMUX_HOST_PLATFORM/libc++_static.a" usr/lib/
     cp "$TERMUX_STANDALONE_TOOLCHAIN/sysroot/usr/lib/$TERMUX_HOST_PLATFORM/libc++abi.a" usr/lib/
-
-    # Termux-installed libs (gtk3, pango, etc.)
     cp -Rf $TERMUX_PREFIX/include/* usr/include
     cp -Rf $TERMUX_PREFIX/lib/* usr/lib
-
     ln -sf /data ./data
-    cp -Rf $TERMUX_PREFIX/bin/cups-config usr/bin/
-    chmod +x usr/bin/cups-config
-
+    cp -Rf $TERMUX_PREFIX/bin/cups-config usr/bin/ && chmod +x usr/bin/cups-config
     popd
     mv $TERMUX_PKG_TMPDIR/sysroot $TERMUX_PKG_CACHEDIR/sysroot-$TERMUX_ARCH
 fi
 ```
 
-### Dummy libraries pattern
+---
 
-Some Linux-standard libraries don't exist in Bionic or are handled differently.
-Create dummy stubs so Chromium's build system finds them:
+## Dummy Libraries Pattern
 
 ```bash
 # librt — redirect to Bionic equivalents
 echo "INPUT(-llog -liconv -landroid-shmem)" > "$TERMUX_PREFIX/lib/librt.so"
-
-# libpthread and libresolv — empty archives (symbols are in libc on Android)
+# libpthread, libresolv — empty archives (merged into libc in Bionic)
 echo '!<arch>' > "$TERMUX_PREFIX/lib/libpthread.a"
 echo '!<arch>' > "$TERMUX_PREFIX/lib/libresolv.a"
-
-# libffi_pic — symlink to libffi (Chromium expects this name)
+# libffi_pic — Chromium expects this name
 ln -sfr $TERMUX_PREFIX/lib/libffi.a $TERMUX_PREFIX/lib/libffi_pic.a
 ```
 
-**Always clean these up in `termux_step_post_make_install`:**
+**Always clean up in `termux_step_post_make_install`:**
 ```bash
 termux_step_post_make_install() {
     rm $TERMUX_PREFIX/lib/lib{{pthread,resolv,ffi_pic}.a,rt.so}
 }
 ```
 
-### Key GN build args
+---
 
-Notable args used to make Chromium build on Termux (set in `args.gn`):
+## Dynamic Library Soname Pattern
+
+Termux packages install libraries without version suffixes. Fix every `dlopen()` call:
+
+```c
+#ifdef __TERMUX__
+  static void* handle = dlopen("libfoo.so", RTLD_LAZY);
+#else
+  static void* handle = dlopen("libfoo.so.1", RTLD_LAZY);
+#endif
+```
+
+Libraries requiring this treatment in Chromium:
+`libsecret-1`, `libunity`, `libgio-2.0`, `libgdk_pixbuf-2.0`, `libgdk-3`,
+`libgtk-3`, `libgtk-4`, `libXcursor`, `libX11-xcb`, `libvulkan`, `libpulse`
+
+---
+
+## Key GN `args.gn` Settings and Why
 
 ```gn
-use_udev = false           # No udev on Android
-use_ozone = true           # Use Ozone platform abstraction
-ozone_platform = "x11"    # X11 via Termux:X11
+use_udev = false                # No udev on Android
+use_ozone = true                # Use Ozone platform abstraction
+ozone_platform = "x11"         # X11 via Termux:X11
 ozone_platform_wayland = false  # TODO: enable when ready
 ozone_platform_headless = true
 
-use_allocator_shim = false
+use_allocator_shim = false      # Android allocator differs
 use_partition_alloc_as_malloc = false
-use_qt5 = false
-use_qt6 = false
-use_alsa = false
-use_pulseaudio = true
+use_qt5 = false; use_qt6 = false
+use_alsa = false; use_pulseaudio = true
 rtc_use_pipewire = false
-use_vaapi = false
+use_vaapi = false               # No VA-API on Android
 
-is_cfi = false             # Host clang doesn't support LTO/CFI well
+is_cfi = false                  # Host clang doesn't support CFI well
 use_thin_lto = false
-use_jumbo_build = true     # Unified build — significantly reduces build time
-pdf_is_complete_lib = true # PDFium as static lib
-use_cxx23 = false          # NDK r29 doesn't support C++23 with Chromium yet
+use_jumbo_build = true          # Unified build - cuts build time ~40%
+pdf_is_complete_lib = true      # PDFium as static lib
+use_cxx23 = false               # NDK r29 + Chromium C++23 = broken
 
-# Android target for Rust
+angle_enable_vulkan = true
+angle_enable_swiftshader = true
+angle_enable_abseil = false
+
+is_component_ffmpeg = true      # Chrome-branded ffmpeg for all codecs
+ffmpeg_branding = "Chrome"
+proprietary_codecs = true
+
 custom_target_rust_abi_target = "$CARGO_TARGET_NAME"
-```
+build_tflite_with_opencl = false
+build_tflite_with_nnapi = true
 
-### depot_tools setup
-
-Chromium uses `depot_tools` (Google's build toolchain manager). Cache it:
-
-```bash
-export DEPOT_TOOLS_UPDATE=0
-if [ ! -f "$TERMUX_PKG_CACHEDIR/.depot_tools-fetched" ]; then
-    git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git \
-        $TERMUX_PKG_CACHEDIR/depot_tools
-    touch "$TERMUX_PKG_CACHEDIR/.depot_tools-fetched"
-fi
-export PATH="$TERMUX_PKG_CACHEDIR/depot_tools:$PATH"
-$TERMUX_PKG_CACHEDIR/depot_tools/ensure_bootstrap
-```
-
-### pkg-config isolation
-
-Termux's `pkg-config` is a cross-compilation wrapper that points at device libs.
-Chromium needs the **host** pkg-config for host tool compilation. Replace it:
-
-```bash
-# chromium-host-tools: use system pkg-config directly
-rm -rf $TERMUX_PKG_CACHEDIR/host-pkg-config-bin
-mkdir -p $TERMUX_PKG_CACHEDIR/host-pkg-config-bin
-ln -s /usr/bin/pkg-config "$TERMUX_PKG_CACHEDIR/host-pkg-config-bin/pkg-config"
-export PATH="$TERMUX_PKG_CACHEDIR/host-pkg-config-bin:$PATH"
-
-# chromium (main package): extract the real host pkg-config from the wrapper
-local _target_pkg_config=$(command -v pkg-config)
-local _host_pkg_config="$(cat $_target_pkg_config | grep exec | awk '{print $2}')"
-rm -rf $TERMUX_PKG_CACHEDIR/host-pkg-config-bin
-mkdir -p $TERMUX_PKG_CACHEDIR/host-pkg-config-bin
-ln -s $_host_pkg_config "$TERMUX_PKG_CACHEDIR/host-pkg-config-bin/pkg-config"
-export PATH="$TERMUX_PKG_CACHEDIR/host-pkg-config-bin:$PATH"
+treat_warnings_as_errors = false
 ```
 
 ---
 
-## Package 2 — `chromium` (main package)
-
-### What it builds on top of chromium-host-tools
-
-- The `chrome` binary (cross-compiled for ARM64/ARM/x86_64)
-- `chrome_crashpad_handler`, `headless_shell`, `chromedriver`
-- All resource paks, locales, angle libs, vulkan libs, ffmpeg
-
-### Key differences from chromium-host-tools
-
-**Depends on prebuilt host tools:**
-```bash
-TERMUX_PKG_BUILD_DEPENDS="chromium-host-tools, libffi-static"
-```
-
-**Patches are shared** — `chromium` reads patches from `../chromium-host-tools/`:
-```bash
-termux_step_post_get_source() {
-    for dir in cxx-patches cr-patches jumbo-patches; do
-        for f in $(find "$TERMUX_PKG_BUILDER_DIR/../chromium-host-tools/$dir" \
-                       -maxdepth 1 -type f -name '*.patch' | sort); do
-            patch -p1 --silent < "$f"
-        done
-    done
-    # Plus its own extra patches (9001-use-prebuilt-snapshot, etc.)
-}
-```
-
-**Version guard** — both packages must be the same Chromium version:
-```bash
-termux_step_post_get_source() {
-    local version_tools=$(. $TERMUX_SCRIPTDIR/x11-packages/chromium-host-tools/build.sh
-                          echo ${TERMUX_PKG_VERSION})
-    if [ "${version_tools}" != "${TERMUX_PKG_VERSION}" ]; then
-        termux_error_exit "Version mismatch between chromium-host-tools and chromium."
-    fi
-}
-```
-
-**SwiftShader override** — uses the prebuilt SwiftShader from chromium-host-tools
-instead of recompiling it:
-```bash
-termux_step_pre_configure() {
-    mv $TERMUX_PKG_SRCDIR/third_party/swiftshader \
-       $TERMUX_PKG_SRCDIR/third_party/swiftshader.unused
-    mkdir -p $TERMUX_PKG_SRCDIR/third_party/swiftshader/
-    cp -Rf $TERMUX_PKG_BUILDER_DIR/third_party_override/swiftshader/* \
-           $TERMUX_PKG_SRCDIR/third_party/swiftshader/
-}
-```
-
-**V8 toolchain for ARM** — arm32 needs a special V8 snapshot toolchain
-(`clang_x86_v8_arm`) because V8 snapshots must run on x86 to generate ARM snapshots:
-
-```bash
-if [ "$TERMUX_ARCH" = "aarch64" ]; then
-    _v8_toolchain_name="host"
-elif [ "$TERMUX_ARCH" = "arm" ]; then
-    build/linux/sysroot_scripts/install-sysroot.py --arch=i386
-    _v8_toolchain_name="clang_x86_v8_arm"  # special cross-snapshot toolchain
-elif [ "$TERMUX_ARCH" = "x86_64" ]; then
-    _v8_toolchain_name="host"
-fi
-```
-
-### Launcher script pattern
-
-Chromium needs a wrapper script to set up the environment. Use a `.sh.in` template
-with `@TERMUX_PREFIX@` placeholders substituted at install time:
-
-```bash
-# chromium-launcher.sh.in
-#!/@TERMUX_PREFIX@/bin/sh
-for f in @TERMUX_PREFIX@/etc/chromium/*.conf; do
-    [ -f ${f} ] && . "${f}"
-done
-CHROMIUM_FLAGS=${CHROMIUM_USER_FLAGS:-"$CHROMIUM_FLAGS"}
-export CHROME_WRAPPER=$(readlink -f "$0")
-PROGDIR=${CHROME_WRAPPER%/*}
-exec "$PROGDIR/chrome" \
-    --extra-plugin-dir=@TERMUX_PREFIX@/lib/nsbrowser/plugins \
-    ${CHROMIUM_FLAGS} "$@"
-```
-
-Install it:
-```bash
-sed "s|@TERMUX_PREFIX@|$TERMUX_PREFIX|g" \
-    $TERMUX_PKG_BUILDER_DIR/chromium-launcher.sh.in \
-    > $TERMUX_PREFIX/lib/chromium/chromium-launcher.sh
-chmod +x $TERMUX_PREFIX/lib/chromium/chromium-launcher.sh
-ln -sfr $TERMUX_PREFIX/lib/chromium/chromium-launcher.sh \
-        $TERMUX_PREFIX/bin/chromium-browser
-```
-
----
-
-## Package 3 — Your Electron App (e.g. code-oss)
-
-This is the app-level package. It depends on `chromium` (or a dedicated `electron`
-package built the same way) and builds only the application layer on top of the
-precompiled engine.
-
-The code-oss / VS Code port will be documented here once reviewed.
-
----
-
-## Auto-Update Pattern for Chromium Packages
-
-Chromium releases frequently. Use the Chromium Dash API to find the latest stable:
+## Auto-Update Pattern
 
 ```bash
 termux_pkg_auto_update() {
     local latest_version="$(curl -s \
         'https://chromiumdash.appspot.com/fetch_releases?channel=Stable&platform=Linux&num=10&offset=0' \
         | jq -rc '.[].version' \
-        | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n \
-        | tail -n 1)"
+        | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | tail -n 1)"
 
-    if ! termux_pkg_is_update_needed \
-        "${TERMUX_PKG_VERSION#*:}" "${latest_version}"; then
-        echo "INFO: No update needed. Already at version '${latest_version}'."
-        return 0
+    if ! termux_pkg_is_update_needed "${TERMUX_PKG_VERSION#*:}" "${latest_version}"; then
+        echo "INFO: No update needed."; return 0
     fi
 
-    # Download tarball just to get the SHA256 — Chromium doesn't publish hashes
+    # Must download to compute SHA256 — Chromium doesn't publish hashes separately
     local tmpdir="$(mktemp -d)"
     curl -sLo "${tmpdir}/tmpfile" \
         "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-$latest_version-lite.tar.xz"
-    local sha="$(sha256sum "${tmpdir}/tmpfile" | cut -d ' ' -f 1)"
+    local sha="$(sha256sum "${tmpdir}/tmpfile" | cut -d' ' -f1)"
     rm -fr "${tmpdir}"
 
     termux_pkg_upgrade_version "${latest_version}"
 }
 ```
 
-For the `chromium` package (not host-tools), auto-update reads the version from
-the already-updated `chromium-host-tools`:
+For `chromium` (not host-tools), read version from the already-updated sibling:
 ```bash
-termux_pkg_auto_update() {
-    local latest_version="$(. $TERMUX_SCRIPTDIR/x11-packages/chromium-host-tools/build.sh
-                             echo ${TERMUX_PKG_VERSION})"
-    ...
-    termux_pkg_upgrade_version "${latest_version}"
-}
+local latest_version="$(. $TERMUX_SCRIPTDIR/x11-packages/chromium-host-tools/build.sh
+                         echo ${TERMUX_PKG_VERSION})"
 ```
 
 ---
 
-## Common Chromium Porting Patches Reference
+## Package 3 — Your Electron App (e.g. code-oss)
 
-The `cr-patches/` in chromium-host-tools contains the canonical set of Termux/Android
-fixes for Chromium and its bundled libraries. Before writing a new patch, check if the
-fix already exists there. Key categories:
-
-| Prefix | Category |
-|---|---|
-| `0001–0007` | Compiler / toolchain (target triple, clang dirs, Rust ABI, ELF-CREL) |
-| `1001–1021` | Chromium core (sandbox, SHM, inotify, DNS, sysinfo, termios2, landlock) |
-| `1501–1503` | V8 (pointer compression, `memfd_create`, trap handler) |
-| `1601` | ANGLE (no Android JNI) |
-| `1701–1703` | SwiftShader (no spawn, dynamic libs, no Android) |
-| `2001–2021` | Third-party libs (weston, wayland, breakpad, crashpad, dav1d, dawn, etc.) |
-| `2101–2103` | Mixed fixes (execinfo, EGL include, PulseAudio dynamic libs) |
-| `6001` | Bug fixes |
-| `7001–7005` | UB / C++ standard fixes |
-| `8001` | Other third-party fixes |
-
-Full patch list: https://github.com/termux/termux-packages/tree/master/x11-packages/chromium-host-tools/cr-patches
+To be documented after code-oss review. The general pattern: depend on a
+pre-packaged `electron` (built the same way as chromium but with the Electron
+framework layer), and build only the app JS/native layer on top.
