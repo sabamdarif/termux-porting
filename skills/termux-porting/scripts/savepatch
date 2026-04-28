@@ -10,13 +10,13 @@ fi
 COMMIT="$1"
 
 # Validate that we're in a git repository
-if ! git rev-parse --git-dir > /dev/null 2>&1; then
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
     echo "Error: Not in a git repository"
     exit 1
 fi
 
 # Validate commit exists
-if ! git rev-parse --verify "$COMMIT" > /dev/null 2>&1; then
+if ! git rev-parse --verify "$COMMIT" >/dev/null 2>&1; then
     echo "Error: Commit '$COMMIT' not found"
     exit 1
 fi
@@ -26,7 +26,7 @@ mkdir -p patches
 
 # Find the highest numbered patch file
 highest_num=0
-if ls patches/*.patch > /dev/null 2>&1; then
+if ls patches/*.patch >/dev/null 2>&1; then
     for patch_file in patches/*.patch; do
         # Extract number from filename (assuming format NNNN-*.patch)
         filename=$(basename "$patch_file")
@@ -57,6 +57,6 @@ num_prefix=$(printf "%04d" "$next_num")
 patch_filename="patches/${num_prefix}-${subject}.patch"
 
 # Create the patch file
-git diff "${COMMIT}^!" > "$patch_filename"
+git diff "${COMMIT}^!" >"$patch_filename"
 
 echo "Saved $patch_filename"

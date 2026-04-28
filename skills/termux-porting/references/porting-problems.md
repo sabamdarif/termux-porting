@@ -76,8 +76,6 @@ keep `TERMUX_PKG_API_LEVEL` at the default (24).
 
 ---
 
-
-
 ### Math library (`-lm`)
 
 The NDK has no separate `libm` — math functions are in `libc`. **Do not add `-lm`.**

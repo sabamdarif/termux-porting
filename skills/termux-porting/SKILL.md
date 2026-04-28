@@ -19,9 +19,6 @@ This skill guides you in porting Linux applications to Termux with minimal code 
 producing correct `build.sh` files, unified-format patch files, and proper `build.gradle`
 or `CMake` configure flags.
 
-
-
-
 **Termux is not a normal Linux.** Keep these differences in mind at all times:
 
 | Normal Linux | Termux |
@@ -384,7 +381,6 @@ LDFLAGS+=" -latomic"
 CFLAGS+=" -Wno-error"
 CXXFLAGS+=" -Wno-error"
 ```
-
 ---
 
 ## KDE / Qt Packages
