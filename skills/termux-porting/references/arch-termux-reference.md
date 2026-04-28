@@ -99,49 +99,73 @@ mechanical — translate it directly:
 
 ## Package Name Mapping
 
-Termux and Arch use different names for many packages. When translating `depends`
-and `makedepends`, apply these mappings:
+**Do not guess Termux package names. Look them up directly in the user's local `termux-packages/` folder.**
 
-### Libraries
+The workspace structure is always:
+```
+<ROOT-FOLDER>/
+├── <package-source-dir>/
+└── termux-packages/
+    ├── packages/
+    ├── x11-packages/
+    ├── root-packages/
+    └── disabled-packages/
+```
 
-| Arch name | Termux name |
-|---|---|
-| `glib2` | `glib` |
-| `cairo` | `libcairo` |
-| `libjpeg-turbo` | `libjpeg-turbo` (same) |
-| `libpng` | `libpng` (same) |
-| `ffmpeg` | `ffmpeg` (same) |
-| `libx11` | `libx11` (same) |
-| `libxcb` | `libxcb` (same) |
-| `libxi` | `libxi` (same) |
-| `libxkbcommon` | `libxkbcommon` (same) |
-| `mesa` | `mesa` (same) |
-| `pango` | `pango` (same) |
-| `gtk3`, `gtk4` | `gtk3`, `gtk4` (same) |
-| `libpeas` | `libpeas` (same) |
-| `vte3` | `libvte` |
-| `libsoup3` | `libsoup` |
-| `webkitgtk-6.0` | `libwebkit2gtk-4.1` (check current Termux name) |
-| `clutter` | not available in Termux |
-| `libsecret` | `libsecret` (same) |
-| `gcr` | `gcr` (same) |
-| `libadwaita` | `libadwaita` |
+For every dependency you find in the Arch PKGBUILD, do this:
 
-### Build tools / makedepends
+```bash
+# From the ROOT-FOLDER:
+ls termux-packages/packages/ | grep <arch-pkg-name>
+ls termux-packages/x11-packages/ | grep <arch-pkg-name>
+ls termux-packages/disabled-packages/ | grep <arch-pkg-name>
+```
 
-| Arch makedepend | Termux equivalent | Notes |
-|---|---|---|
-| `gobject-introspection` | `g-ir-scanner` (build dep) + `gobject-introspection` (runtime dep) | Must split — see GIR reference |
-| `glib2` as makedep | `glib-cross` | For cross pkg-config wrapper |
-| `wayland` as makedep | `wayland-cross` or `termux_setup_wayland_cross_pkg_config_wrapper` | |
-| `meson` | not listed (meson is in the builder) | |
-| `cmake` | not listed (cmake is in the builder) | |
-| `ninja` | not listed | |
-| `git` | not listed | |
-| `python` | `python` if needed at runtime; omit if only build-time | |
-| `vala` | `valac` | |
-| `docbook-xsl` | omit — skip doc generation | |
-| `gtk-doc` | omit — skip doc generation | |
+The folder name IS the Termux package name. No translation table needed —
+the filesystem is the source of truth.
+
+### What each result means
+
+**Found in `packages/` or `x11-packages/` or `root-packages/`:**
+→ Use the folder name as the dependency. Done.
+
+**Found in `disabled-packages/`:**
+→ This package exists but was disabled — usually because it had unresolved build
+issues at the time it was disabled. You must:
+1. Move it to the appropriate active folder:
+   ```bash
+   mv termux-packages/disabled-packages/<pkgname> termux-packages/x11-packages/<pkgname>
+   # or packages/ if it's not a GUI/X11 package
+   ```
+2. Attempt to build it: tell the user to run
+   `./build-package.sh -a aarch64 <pkgname>` and wait for the result
+3. If it fails — fix the issues before continuing with the main package port.
+   The disabled-packages folder is a sign that real problems exist; treat them
+   as a sub-porting task that must be completed first.
+4. Once it builds and installs successfully, use it as a dependency normally.
+
+**Not found anywhere in `termux-packages/`:**
+→ The dependency does not exist in Termux yet. You must port it first:
+1. Check Arch for its PKGBUILD
+2. Port it following the same workflow (Steps 0–8) as the main package
+3. Only after it builds and installs successfully can you add it as a dependency
+   and continue with the main package
+
+**Not sure which folder to move a disabled package to:**
+- If it depends on X11/Wayland/GTK/Qt → `x11-packages/`
+- If it requires root → `root-packages/`
+- Everything else → `packages/`
+
+### When the Arch name doesn't match any folder
+
+Try variations: Arch uses `glib2`, Termux may have `glib`. Arch uses `libjpeg-turbo`,
+Termux has the same. Search broadly:
+
+```bash
+ls termux-packages/packages/ termux-packages/x11-packages/ | grep -i <partial-name>
+```
+
+If still not found — the package genuinely doesn't exist in Termux and must be ported first.
 
 ### Features to always disable in `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`
 
@@ -302,8 +326,10 @@ feature it enables is needed and available on Android.
 - [ ] Read every patch in Arch's GitLab source
 - [ ] Read the existing Termux port's `build.sh` if one exists for a related package
 - [ ] Read every `.patch` file in the existing Termux port
+- [ ] For every dependency: look it up in `termux-packages/packages/`, `x11-packages/`, `disabled-packages/`
+- [ ] For any dep found in `disabled-packages/`: move it to the right active folder and fix + build it first
+- [ ] For any dep not found anywhere: port it first before continuing
 - [ ] Identify features to disable: docs, tests, systemd, udev, polkit
-- [ ] Map all `depends` and `makedepends` names to Termux equivalents
 - [ ] Check if GIR is needed (→ `references/gir.md`)
-- [ ] Check if KDE/Qt flags are needed (→ `references/kde-porting.md`, verify first)
+- [ ] Check if KDE/Qt flags are needed (→ `references/kde-porting.md`, verify source first)
 - [ ] Decide subdir: `packages/`, `x11-packages/`, or `root-packages/`
