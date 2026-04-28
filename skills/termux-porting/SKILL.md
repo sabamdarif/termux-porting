@@ -100,144 +100,23 @@ The package folder for the new port goes inside the appropriate subdirectory of
 
 ### Step 1 — Research: Find the Best Reference
 
-**If the user says "this package is based on X" or "X is already in Termux" — do BOTH checks below, in order. Do not skip either.**
+⚠️ **Read [references/arch-termux-reference.md](references/arch-termux-reference.md) now and follow it completely.**
 
----
+This is the single most important step. That reference contains the full Arch↔Termux
+field mapping, package name translation table, PKGBUILD → `build.sh` translation rules,
+and a worked example. Skipping it means guessing at information that is sitting there for free.
 
-**1. Check the Termux repo for the related package.**
+**Summary of what it tells you to do:**
+1. If a related package exists in Termux — fetch and read its `build.sh` and every patch file first
+2. Always also check the Arch PKGBUILD (and AUR if needed) — it gives you deps, flags, patches, and source URL
+3. Cross-reference both: Termux = what to patch for Android; Arch = what the full upstream build looks like
 
-Fetch and read the existing package's `build.sh` and every patch file before writing a single line:
-
-```
-https://github.com/termux/termux-packages/tree/master/packages/<pkgname>/
-https://github.com/termux/termux-packages/tree/master/x11-packages/<pkgname>/
-https://github.com/termux/termux-packages/tree/master/root-packages/<pkgname>/
-```
-
-Extract from it:
-- How deps are listed (`TERMUX_PKG_DEPENDS`, `TERMUX_PKG_BUILD_DEPENDS`)
-- Which configure flags are set (`TERMUX_PKG_EXTRA_CONFIGURE_ARGS`)
-- Which `termux_step_*` functions are used and why
-- What patches exist and what problem each one solves
-- Any host build setup, GIR handling, or cross pkg-config wrappers
-
-The new package is likely a fork, plugin, or sibling of this package — it will need the same or very similar fixes. Reuse patches where applicable.
-
-**2. Also check Arch Linux for the same package — always, even when a Termux reference exists.**
-
-The Arch PKGBUILD will reveal deps and configure flags that the Termux package may not have
-(because Termux disabled features), upstream patches, and the canonical source URL:
-
-```
-https://archlinux.org/packages/<pkgname>/
-https://aur.archlinux.org/packages/<pkgname>/
-https://gitlab.archlinux.org/archlinux/packaging/packages/<pkgname>/
-```
-
-Cross-reference both. Termux tells you what to patch for Android; Arch tells you what the
-full upstream build looks like and what you may be missing.
-
----
-
-**If no Termux reference is given — check Arch Linux only.**
-Termux's package system is closely modelled on Arch — the PKGBUILD will give you deps,
-source URL, configure flags, patches, and submodule quirks almost directly translatable
-to `build.sh`.
-
-**Where to find the Arch package:**
-- https://archlinux.org/packages/ — official packages
-- https://aur.archlinux.org/ — AUR (community packages)
-- https://gitlab.archlinux.org/archlinux/packaging/packages/ — source with patches
-
-**Also always check if Termux already has something related:**
-- https://github.com/termux/termux-packages/tree/master/packages
-- https://github.com/termux/termux-packages/tree/master/x11-packages
-- https://github.com/termux/termux-packages/tree/master/root-packages
-
-**What to extract from the Arch PKGBUILD:**
-
-| Arch field | Maps to Termux |
-|---|---|
-| `depends` | `TERMUX_PKG_DEPENDS` (map pkg names to Termux equivalents) |
-| `makedepends` | `TERMUX_PKG_BUILD_DEPENDS` |
-| `optdepends` | `TERMUX_PKG_RECOMMENDS` |
-| `source` | `TERMUX_PKG_SRCURL` + `TERMUX_PKG_SHA256` |
-| `pkgver` | `TERMUX_PKG_VERSION` |
-| `pkgrel` | `TERMUX_PKG_REVISION` |
-| `url` | `TERMUX_PKG_HOMEPAGE` |
-| `license` | `TERMUX_PKG_LICENSE` (use SPDX identifier) |
-| `-D` flags in `build()` | `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` |
-| `.patch` files in `prepare()` | Reuse or adapt as Termux patches |
-| `git submodule` in `prepare()` | Use `git+https://...` as `TERMUX_PKG_SRCURL`, handle submodules in `termux_step_post_get_source` |
-
-**Package name mapping — common differences:**
-
-| Arch | Termux |
-|---|---|
-| `glib2` | `glib` |
-| `cairo` | `libcairo` |
-| `gobject-introspection` (makedep) | `g-ir-scanner` (build dep) + `gobject-introspection` (runtime dep) |
-| `gtk3`, `gtk4` | same |
-| `libpeas` | same |
-
-After gathering info from Arch, also read the upstream `README`/`meson.build`/`CMakeLists.txt`
-to identify features that won't work on Android (udev, systemd, polkit, hardware X11 modules)
-that Arch doesn't need to worry about.
+Do not proceed to Step 2 until both checks are done.
 
 ### Step 2 — Create `build.sh`
 
-Translate the Arch PKGBUILD into a Termux `build.sh`. Example — `gedit`:
-
-```bash
-# Arch: url + pkgdesc + license + pkgver
-TERMUX_PKG_HOMEPAGE=https://gedit-technology.github.io/apps/gedit/
-TERMUX_PKG_DESCRIPTION="GNOME Text Editor"
-TERMUX_PKG_LICENSE="GPL-2.0"
-TERMUX_PKG_MAINTAINER="@termux"
-TERMUX_PKG_VERSION="50.0"
-
-# Arch source was git+https with submodules — use same in Termux
-TERMUX_PKG_SRCURL="git+https://gitlab.gnome.org/World/gedit/gedit"
-TERMUX_PKG_GIT_BRANCH="${TERMUX_PKG_VERSION}"
-TERMUX_PKG_AUTO_UPDATE=true
-
-# Arch depends → TERMUX_PKG_DEPENDS (map names: cairo→libcairo, glib2→glib, etc.)
-TERMUX_PKG_DEPENDS="gdk-pixbuf, glib, gobject-introspection, gsettings-desktop-schemas, gspell, gtk3, libcairo, libgedit-amtk, libgedit-gfls, libgedit-gtksourceview, libgedit-tepl, libpeas, pango"
-
-# Arch makedepends → TERMUX_PKG_BUILD_DEPENDS (gobject-introspection → g-ir-scanner + glib-cross)
-TERMUX_PKG_BUILD_DEPENDS="g-ir-scanner, glib-cross"
-
-# Arch optdepends → TERMUX_PKG_RECOMMENDS
-TERMUX_PKG_RECOMMENDS="gedit-help"
-
-# GIR settings (needed because gedit uses gobject-introspection)
-TERMUX_PKG_VERSIONED_GIR=false
-TERMUX_PKG_DISABLE_GIR=false
-
-# Arch build() -D flags → TERMUX_PKG_EXTRA_CONFIGURE_ARGS (drop gtk_doc, tests)
-TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
--Dgtk_doc=false
-"
-
-termux_step_pre_configure() {
-    termux_setup_gir
-    termux_setup_glib_cross_pkg_config_wrapper
-}
-```
-
-Subpackage (`gedit-help.subpackage.sh`) for optional large content:
-```bash
-TERMUX_SUBPKG_INCLUDE="share/help/"
-TERMUX_SUBPKG_DESCRIPTION="Gedit help files"
-TERMUX_SUBPKG_PLATFORM_INDEPENDENT=true
-```
-
-**Key translation decisions shown here:**
-- `gtk_doc=false` — never build docs in Termux
-- `require_all_tests=true` removed — never run tests during cross-compilation
-- `gobject-introspection` makedep splits into `g-ir-scanner` (build) + runtime dep
-- `glib-cross` added alongside `glib` — needed for cross pkg-config wrapper
-- Help files split into a subpackage — keeps main install size small
+Translate the Arch PKGBUILD using the field mapping in
+[references/arch-termux-reference.md](references/arch-termux-reference.md).
 
 Minimum required variables for any package:
 
@@ -381,6 +260,7 @@ LDFLAGS+=" -latomic"
 CFLAGS+=" -Wno-error"
 CXXFLAGS+=" -Wno-error"
 ```
+
 ---
 
 ## KDE / Qt Packages
@@ -415,11 +295,11 @@ level constraints, and the "when it seems impossible" troubleshooting ladder —
 
 ---
 
-## Package Naming & Finding Packages
+## Package Naming & Subdir Selection
 
-Termux generally uses the same package names as Arch Linux. To verify:
-- Check folder names at: `https://github.com/termux/termux-packages` under `packages/`, `root-packages/`, and `x11-packages/`
-- Reference how Arch Linux maintains their packages; Termux sometimes reuses Arch patches
+See [references/arch-termux-reference.md](references/arch-termux-reference.md) for the full
+package name mapping table (Arch → Termux) and subdir selection rules (`packages/`,
+`x11-packages/`, `root-packages/`). Termux generally uses the same names as Arch Linux.
 
 ---
 
