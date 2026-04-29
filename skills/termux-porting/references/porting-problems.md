@@ -40,6 +40,7 @@ from `$TERMUX_PREFIX` and `$TERMUX_HOME`.
 | `pthread_setname_np` differs | Bionic signature: `(pthread_t, const char*)` — no return value |
 | `getpwuid`, `getgrgid` return NULL | Bionic has no `/etc/passwd` — patch callers to handle NULL |
 | `wordexp` / `wordfree` missing | Use `libandroid-wordexp` or rewrite with `glob` |
+| `bindtextdomain()` → `EINVAL` | Bionic locale support is limited — wrap in `try/except` or `#ifndef __ANDROID__` |
 | `fts_open`, `fts_read` missing | Patch to use `opendir`/`readdir` or dep `libandroid-support` |
 | `<err.h>` / `err()`, `errx()` missing | Dep `libandroid-support` or provide inline stubs |
 | `nftw` / `ftw` missing | Patch to use `opendir`/`readdir` recursion |
@@ -514,6 +515,104 @@ If the codebase already uses `#ifdef __ANDROID__` for Android-specific code, use
 #if !(defined(__ANDROID__) && !defined(__TERMUX__))
 // This runs on desktop AND Termux
 #endif
+```
+
+---
+
+## Locale / Gettext Support
+
+Termux installs locale files under `$PREFIX/share/locale`, not `/usr/share/locale`.
+Bionic's locale support is also minimal — `setlocale()` mostly works, but
+`bindtextdomain()` can fail with `EINVAL` on some Android versions.
+
+### Fix 1 — Patch hardcoded `LOCALEDIR` in C/C++ sources
+
+Any `#define LOCALEDIR "/usr/share/locale"` must be redirected:
+
+```diff
+ #ifndef LOCALEDIR
+-#define LOCALEDIR "/usr/share/locale"
++#define LOCALEDIR "@TERMUX_PREFIX@/share/locale"
+ #endif
+```
+
+The `@TERMUX_PREFIX@` placeholder is substituted by the build system at install time.
+This is the standard fix and should always be applied when the source hardcodes the path.
+
+If the path is passed via configure instead of hardcoded, set it explicitly:
+
+```bash
+TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+--with-localedir=$TERMUX_PREFIX/share/locale
+-Dlocaledir=$TERMUX_PREFIX/share/locale
+"
+```
+
+### Fix 2 — `OSError: [Errno 22] Invalid argument` from Python `bindtextdomain`
+
+Python apps that call `locale.bindtextdomain()` at import time may crash even after
+the path is corrected:
+
+```
+File ".../site-packages/package/__init__.py", line 21, in <module>
+    locale.bindtextdomain("package", LOCALEDIR)
+OSError: [Errno 22] Invalid argument
+```
+
+This happens because Bionic's `bindtextdomain()` rejects locale categories that Android
+doesn't support. The app launches fine on desktop Linux but fails at startup on Termux.
+
+**Fix:** Patch the `bindtextdomain` call to be a no-op under Android:
+
+```diff
+-locale.bindtextdomain("package", LOCALEDIR)
+-locale.textdomain("package")
++try:
++    locale.bindtextdomain("package", LOCALEDIR)
++    locale.textdomain("package")
++except OSError:
++    pass  # Bionic locale support is limited; translations unavailable
+```
+
+Or, if the entire locale setup block should be skipped:
+
+```diff
+-import locale
+-locale.bindtextdomain("package", LOCALEDIR)
+-locale.textdomain("package")
++try:
++    import locale
++    locale.bindtextdomain("package", LOCALEDIR)
++    locale.textdomain("package")
++except (OSError, locale.Error):
++    pass
+```
+
+The app will run without translated strings but will not crash.
+
+### Fix 3 — C/C++ apps: guard `bindtextdomain` with `__ANDROID__`
+
+For C/C++ apps where disabling translations entirely is acceptable:
+
+```diff
++#ifndef __ANDROID__
+ bindtextdomain(PACKAGE, LOCALEDIR);
+ textdomain(PACKAGE);
++#endif
+```
+
+### Decision tree
+
+```
+Does the package use gettext/locale?
+├── YES — hardcoded path in C/C++ source
+│   └── Patch #define LOCALEDIR to @TERMUX_PREFIX@/share/locale
+├── YES — path set via configure flag
+│   └── Add --with-localedir=$TERMUX_PREFIX/share/locale to TERMUX_PKG_EXTRA_CONFIGURE_ARGS
+└── YES — Python app calling bindtextdomain()
+    └── App builds fine but crashes at launch with OSError EINVAL?
+        ├── YES → Wrap bindtextdomain call in try/except OSError (Fix 2)
+        └── NO  → Path fix alone was sufficient
 ```
 
 ---

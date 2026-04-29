@@ -238,6 +238,14 @@ TERMUX_PKG_DEPENDS+=" libandroid-support"
 ### `error: 'execinfo.h' file not found`
 Disable backtraces via configure flag, or patch with `#ifdef __BIONIC__` guard.
 
+### Hardcoded `/usr/share/locale` or `OSError: [Errno 22]` from `bindtextdomain`
+```diff
+-#define LOCALEDIR "/usr/share/locale"
++#define LOCALEDIR "@TERMUX_PREFIX@/share/locale"
+```
+For Python apps that crash at launch: wrap `locale.bindtextdomain()` in `try/except OSError`.
+Full decision tree: [references/porting-problems.md](references/porting-problems.md) → *Locale / Gettext Support*.
+
 ### Hardcoded `/usr` or `/etc` paths
 Patch with `@TERMUX_PREFIX@` placeholders (substituted at build time).
 
