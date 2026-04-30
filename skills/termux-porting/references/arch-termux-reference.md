@@ -124,10 +124,23 @@ ls termux-packages/disabled-packages/ | grep <arch-pkg-name>
 The folder name IS the Termux package name. No translation table needed —
 the filesystem is the source of truth.
 
+**After finding a folder, always verify it contains a `build.sh`:**
+```bash
+ls termux-packages/packages/<pkgname>/
+# or x11-packages/, root-packages/ as appropriate
+```
+A folder with no `build.sh` is a leftover/placeholder — treat it the same as
+"not found anywhere" and port the dependency from scratch.
+
 ### What each result means
 
-**Found in `packages/` or `x11-packages/` or `root-packages/`:**
+**Found in `packages/` or `x11-packages/` or `root-packages/` AND folder contains `build.sh`:**
 → Use the folder name as the dependency. Done.
+
+**Found in `packages/` or `x11-packages/` or `root-packages/` but folder is empty or has no `build.sh`:**
+→ Leftover folder — the package is not actually available in Termux.
+Treat this identically to "not found anywhere": port the dependency from scratch
+following the same workflow (Steps 0–8) before continuing.
 
 **Found in `disabled-packages/`:**
 → This package exists but was disabled — usually because it had unresolved build
