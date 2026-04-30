@@ -61,13 +61,26 @@ git clone https://github.com/<your-username>/termux-packages.git
 ```
 
 **If the package source directory is missing:**
-```bash
-# For a tarball release:
-wget https://example.com/foo-1.0.tar.gz
-tar xf foo-1.0.tar.gz
-# Results in foo-1.0/ next to termux-packages/
 
-# For a git repo:
+Always prefer the release tarball over a git clone (faster, stable SHA256).
+Check `https://github.com/<owner>/<repo>/releases/latest` for the source archive.
+
+```bash
+# Download and extract the release tarball:
+wget https://github.com/<owner>/<repo>/releases/download/v1.0/<repo>-1.0.tar.gz
+tar xf <repo>-1.0.tar.gz
+# Results in <repo>-1.0/ next to termux-packages/
+
+# Then git-init it so you can commit changes and generate patches with savepatch:
+cd <repo>-1.0
+git init
+git add -A
+git commit -m "orig"
+# Now edit files, commit, and run savepatch as normal
+```
+
+```bash
+# Only use a git clone if no release tarball exists at all:
 git clone https://github.com/upstream/foo.git
 # Results in foo/ next to termux-packages/
 ```

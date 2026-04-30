@@ -83,7 +83,7 @@ mechanical — translate it directly:
 | `license` | `TERMUX_PKG_LICENSE` | Use SPDX identifier (`GPL-2.0`, `MIT`, etc.) |
 | `pkgver` | `TERMUX_PKG_VERSION` | Direct copy |
 | `pkgrel` | `TERMUX_PKG_REVISION` | Only include if > 1; omit for revision 1 |
-| `source=()` | `TERMUX_PKG_SRCURL` | Adapt URL; handle `::` aliases |
+| `source=()` | `TERMUX_PKG_SRCURL` | Adapt URL; handle `::` aliases. **If Arch uses a git/VCS source but a release tarball exists, always use the tarball instead** (see rule below) |
 | `sha256sums=()` | `TERMUX_PKG_SHA256` | Use placeholder if archive not in hand |
 | `depends=()` | `TERMUX_PKG_DEPENDS` | Map names (see table below) |
 | `makedepends=()` | `TERMUX_PKG_BUILD_DEPENDS` | Map names; split GIR deps (see below) |
@@ -214,6 +214,31 @@ Download and read every patch listed in `prepare()`. Ask:
 1. Does this patch fix something that also affects Android / Bionic? If so, keep it.
 2. Is this a distro-specific path fix? Adapt it for `$TERMUX_PREFIX`.
 3. Is this already fixed upstream? Then skip it.
+
+### Arch uses a git/VCS source — always prefer a release tarball
+
+If the Arch PKGBUILD has a `git+` or VCS source (e.g. `source=("git+https://...")`),
+**check for a release tarball before using the git URL.**
+
+For GitHub projects, look at:
+```
+https://github.com/<owner>/<repo>/releases/latest
+```
+Download the `.tar.gz` or `.tar.xz` source archive from the Assets section (not the
+auto-generated "Source code" zip — use the explicit release asset if one exists, otherwise
+the auto-generated tarball is fine).
+
+Use the tarball URL in `build.sh`:
+```bash
+TERMUX_PKG_VERSION="1.2.3"
+TERMUX_PKG_SRCURL="https://github.com/<owner>/<repo>/releases/download/v${TERMUX_PKG_VERSION}/<repo>-${TERMUX_PKG_VERSION}.tar.gz"
+TERMUX_PKG_SHA256="Please Run sha256sum <archive>.tar.gz and paste the value here"
+```
+
+**Why:** tarballs are faster to fetch, have a stable SHA256, and avoid needing
+`git` + full history in the builder. Only fall back to a git URL when:
+- No release tarball exists at all (rolling/nightly-only projects)
+- The package genuinely requires submodules that aren't bundled in the tarball
 
 ### `source=()` git submodules
 
