@@ -92,10 +92,9 @@ before proceeding. Use this exact guidance:
 ---
 
 **If `termux-packages/` is missing:**
-```bash
-# Fork https://github.com/termux/termux-packages on GitHub first, then:
-git clone https://github.com/<your-username>/termux-packages.git
-```
+
+Clone your fork of `https://github.com/termux/termux-packages` into the root working
+folder (the same folder where the package source directory lives), so both sit side by side.
 
 **If the package source directory is missing:**
 
@@ -416,9 +415,13 @@ docker images 2>/dev/null | grep -i "termux/package-builder" && echo "Builder im
 
 #### If building locally (Docker)
 
-All build and inspection commands must go through `./scripts/run-docker.sh` from
-inside `termux-packages/`. Never run them on the host directly — the host has no
-cross-compilation toolchain or sysroot.
+All build commands must go through `./scripts/run-docker.sh` from inside `termux-packages/`.
+Never run them on the host directly — the host has no cross-compilation toolchain or sysroot.
+
+**To check whether a package exists in Termux, always use the folder + `build.sh` method
+(see `references/arch-termux-reference.md`). Never use `pkg-config`, `dpkg`, or any
+other runtime tool inside the builder to look up package availability — those check the
+builder sysroot state, not whether the package is actually maintained in termux-packages.**
 
 Give the user the exact command to run:
 
@@ -429,16 +432,6 @@ cd termux-packages
 
 # If dependencies are already installed on the device (faster, skips dep build):
 ./scripts/run-docker.sh ./build-package.sh -a aarch64 -I <pkgname>
-```
-
-If you need to inspect something inside the builder environment (sysroot files,
-pkg-config output, etc.) before or during debugging, give the user the appropriate
-`run-docker.sh` command:
-
-```bash
-# Examples — always from inside termux-packages/:
-./scripts/run-docker.sh pkg-config --modversion libfoo
-./scripts/run-docker.sh cat /data/data/com.termux/files/usr/include/foo/foo.h
 ```
 
 #### If building via GitHub Actions
