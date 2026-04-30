@@ -236,7 +236,30 @@ apply, skip, or update each patch independently without untangling unrelated cha
  context line
 ```
 
-Generated with `git diff` or `diff -u`. Save with the helper script (see below).
+**How to create a patch — strict workflow:**
+
+1. Make your changes inside the **package source directory** (never inside `termux-packages/`)
+2. Stage and commit only the files for this one fix:
+   ```bash
+   git add path/to/changed/file.c
+   git commit -m "termux: fix glob for android bionic"
+   ```
+3. Run `savepatch` with that commit hash:
+   ```bash
+   savepatch $(git rev-parse HEAD)
+   # → writes patches/0001-termux-fix-glob-for-android-bionic.patch
+   ```
+4. **Copy** (do not move) the patch into the termux-packages folder:
+   ```bash
+   cp patches/0001-termux-fix-glob-for-android-bionic.patch \
+      ../termux-packages/x11-packages/<pkgname>/
+   ```
+5. **Do not discard or reset your changes after committing.** The next fix must be
+   committed on top of the previous one. If two patches touch the same file or nearby
+   lines, the second patch's context lines must reflect the already-patched state —
+   otherwise `git apply` will fail when applying both patches in sequence.
+
+Repeat steps 1–5 for every separate fix. Each commit builds on the last.
 
 ### Step 5 — Install `savepatch` (one-time setup)
 
@@ -457,37 +480,45 @@ Everything after this point depends entirely on what the real build output says.
 
 ### If the user says YES ✅
 
-Each logical fix should be its own commit and its own patch file. Commit and save them one at a time:
+For each fix, follow this strict workflow inside the **package source directory**:
 
 ```bash
-# For each individual fix, stage only the relevant files
-git add path/to/changed/file.c meson.build   # only files for THIS fix
+# 1. Make your changes to the source files
+# 2. Stage only the files for THIS fix
+git add path/to/changed/file.c
+
+# 3. Commit
 git commit -m "termux: fix glob for android bionic"
 
-# Save that specific commit as a patch
+# 4. Run savepatch with that commit hash
 savepatch $(git rev-parse HEAD)
-# → saves e.g. patches/0001-termux-fix-glob-for-android-bionic.patch
+# → writes patches/0001-termux-fix-glob-for-android-bionic.patch
+
+# 5. COPY (not move) the patch to the termux-packages folder
+cp patches/0001-termux-fix-glob-for-android-bionic.patch \
+   ../termux-packages/x11-packages/<pkgname>/
 ```
 
-Repeat for each separate fix — one commit, one patch file:
+**After saving and copying, do not discard or reset the working tree.**
+The next fix is committed on top of the previous one. This is mandatory — if two
+patches touch the same file or nearby lines, the second patch's context lines must
+reflect the already-patched state, otherwise `git apply` will fail when the build
+system applies them in sequence.
+
+Repeat for each separate fix:
 ```bash
 git add meson_options.txt src/udev-manager.c
 git commit -m "termux: make udev optional"
 savepatch $(git rev-parse HEAD)
 # → patches/0002-termux-make-udev-optional.patch
+cp patches/0002-termux-make-udev-optional.patch \
+   ../termux-packages/x11-packages/<pkgname>/
 ```
 
-Never mix unrelated changes into a single commit/patch. Good commit message prefixes:
+Good commit message prefixes:
 - `termux: fix ...` for Bionic/Android compat fixes
 - `termux: disable ...` for features being turned off
 - `termux: replace hardcoded paths` for path patches
-
-Once all patches are saved, copy them all into the package folder alongside `build.sh`:
-
-```bash
-cp patches/*.patch ~/termux-packages/x11-packages/foo/
-# (or packages/foo/ or root-packages/foo/)
-```
 
 ### If the user says NO ❌
 
