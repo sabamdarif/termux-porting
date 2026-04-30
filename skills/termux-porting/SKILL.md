@@ -56,6 +56,10 @@ These apply to every single porting task, no exceptions:
    Only fall back to the remote repo (GitHub, upstream) if the local copy is
    confirmed missing, corrupted, or incomplete.
 
+5. **Detect whether the user is building locally (Docker) or via GitHub Actions before
+   Step 7.** The command to run and the way to get output differs completely. Detection
+   happens at Step 7 — not earlier. See Step 7 for the detection procedure.
+
 ---
 
 ## Workflow: Porting a New Package
@@ -74,6 +78,8 @@ Ask the user to run `ls` in their root working folder and verify both folders ex
 ```
 
 **Both must be siblings under the same root folder — not nested inside each other.**
+
+---
 
 Once confirmed, all subsequent file reads — `build.sh`, patches, source files,
 `meson.build`, `CMakeLists.txt`, anything — must come from these local folders.
@@ -386,7 +392,35 @@ applies all `*.patch` files in the package folder automatically at `termux_step_
 
 🛑 **You must never run this command yourself. Not once. Not ever. Hand it to the user and stop.**
 
-Once the package folder is ready, give the user the exact command to run:
+#### Detect the Build Environment first
+
+Before giving any command, confirm how the user is building. If it hasn't come up yet:
+
+**Option A — ask directly:**
+> "Are you building locally with Docker, or via GitHub Actions?"
+
+**Option B — detect from the system** (if context is still unclear):
+```bash
+# Ask the user to run both:
+docker info 2>/dev/null | grep -i "server version" && echo "Docker running" || echo "Docker not running/not installed"
+docker images 2>/dev/null | grep -i "termux/package-builder" && echo "Builder image present" || echo "Builder image not found"
+```
+
+| Result | Conclusion |
+|--------|-----------|
+| Docker running + builder image present | Local Docker — use `./scripts/run-docker.sh` |
+| Docker running, image missing | Local Docker — tell them to run `docker pull ghcr.io/termux/package-builder:latest` first |
+| Docker not installed / not running | GitHub Actions — see below |
+
+---
+
+#### If building locally (Docker)
+
+All build and inspection commands must go through `./scripts/run-docker.sh` from
+inside `termux-packages/`. Never run them on the host directly — the host has no
+cross-compilation toolchain or sysroot.
+
+Give the user the exact command to run:
 
 ```bash
 # From inside your termux-packages/ directory:
@@ -397,12 +431,24 @@ cd termux-packages
 ./scripts/run-docker.sh ./build-package.sh -a aarch64 -I <pkgname>
 ```
 
-Common arch values: `aarch64` (most devices, default), `arm`, `x86_64`, `i686`.
+If you need to inspect something inside the builder environment (sysroot files,
+pkg-config output, etc.) before or during debugging, give the user the appropriate
+`run-docker.sh` command:
 
-If the Docker builder image hasn't been pulled yet:
 ```bash
-docker pull ghcr.io/termux/package-builder:latest
+# Examples — always from inside termux-packages/:
+./scripts/run-docker.sh pkg-config --modversion libfoo
+./scripts/run-docker.sh cat /data/data/com.termux/files/usr/include/foo/foo.h
 ```
+
+#### If building via GitHub Actions
+
+You cannot run any inspection commands directly. Instead:
+- Tell the user to push the current `build.sh` and patches to their fork and trigger the workflow
+- Ask them to download the full log (Actions tab → failed job → Download logs) and paste the relevant portion
+- Diagnose entirely from the pasted log
+
+---
 
 After giving the command, **stop completely and ask the user:**
 
