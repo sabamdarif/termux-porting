@@ -34,6 +34,21 @@ using Android NDK on top of the latest Ubuntu LTS. Key variable: `$TERMUX_PREFIX
 
 ---
 
+## Non-Negotiable Rules
+
+These apply to every single porting task, no exceptions:
+
+1. **Always read `references/arch-termux-reference.md` before writing a single line of `build.sh`.**
+   Every new package port starts there — field mapping, dep name lookup, source URL rules,
+   worked example. If you skip it you are guessing at information that is written down.
+
+2. Never run `./scripts/run-docker.sh ./build-package.sh` yourself. Always give the command
+   to the user and stop to wait for their output.
+
+3. Never fill in `TERMUX_PKG_SHA256` unless you already have the archive. Leave the placeholder.
+
+---
+
 ## Workflow: Porting a New Package
 
 ### Step 0 — Verify Workspace Structure
@@ -113,18 +128,19 @@ The package folder for the new port goes inside the appropriate subdirectory of
 
 ### Step 1 — Research: Find the Best Reference
 
-⚠️ **Read [references/arch-termux-reference.md](references/arch-termux-reference.md) now and follow it completely.**
+🛑 **STOP. Read [references/arch-termux-reference.md](references/arch-termux-reference.md) in full before continuing.**
 
-This is the single most important step. That reference contains the full Arch↔Termux
-field mapping, package name translation table, PKGBUILD → `build.sh` translation rules,
-and a worked example. Skipping it means guessing at information that is sitting there for free.
+This is mandatory for every new package port. It contains the complete Arch↔Termux
+field mapping, package name lookup procedure, source URL priority rules (tarball vs git),
+PKGBUILD → `build.sh` translation rules, and a full worked example. There is no shortcut.
 
-**Summary of what it tells you to do:**
-1. If a related package exists in Termux — fetch and read its `build.sh` and every patch file first
-2. Always also check the Arch PKGBUILD (and AUR if needed) — it gives you deps, flags, patches, and source URL
-3. Cross-reference both: Termux = what to patch for Android; Arch = what the full upstream build looks like
+**Do in this order — do not skip either:**
+1. Search the user's local `termux-packages/` folder for any existing port of this package
+   (including `disabled-packages/`). If found, read its `build.sh` and every patch file.
+2. Find and read the Arch PKGBUILD for this package (official repo or AUR). It gives you
+   the authoritative dep list, configure flags, patches, and source URL.
 
-Do not proceed to Step 2 until both checks are done.
+**Do not proceed to Step 2 until both checks are done.**
 
 ### Step 2 — Create `build.sh`
 
