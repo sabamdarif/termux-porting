@@ -138,7 +138,8 @@ issues at the time it was disabled. You must:
    # or packages/ if it's not a GUI/X11 package
    ```
 2. Attempt to build it: tell the user to run
-   `./build-package.sh -a aarch64 <pkgname>` and wait for the result
+   `cd termux-packages && ./scripts/run-docker.sh ./build-package.sh -a aarch64 <pkgname>`
+   and wait for the result. **Never run this yourself.**
 3. If it fails — fix the issues before continuing with the main package port.
    The disabled-packages folder is a sign that real problems exist; treat them
    as a sub-porting task that must be completed first.

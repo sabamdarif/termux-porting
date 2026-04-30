@@ -174,22 +174,22 @@ for their report before proceeding to the next step.
 
 Tell the user:
 ```
-Please run from termux-packages/:
-  ./build-package.sh -a aarch64 electron-host-tools-for-<pkgname>
+Please run from inside termux-packages/:
+  ./scripts/run-docker.sh ./build-package.sh -a aarch64 electron-host-tools-for-<pkgname>
 Then paste the output (success or error).
 ```
 
 Wait for their reply. If it succeeded, tell them:
 ```
-Please run:
-  ./build-package.sh -a aarch64 electron-for-<pkgname>
+Please run from inside termux-packages/:
+  ./scripts/run-docker.sh ./build-package.sh -a aarch64 electron-for-<pkgname>
 Then paste the output.
 ```
 
 Wait again. If that succeeded:
 ```
-Please run:
-  ./build-package.sh -a aarch64 <pkgname>
+Please run from inside termux-packages/:
+  ./scripts/run-docker.sh ./build-package.sh -a aarch64 <pkgname>
 Then paste the output.
 ```
 

@@ -341,14 +341,16 @@ applies all `*.patch` files in the package folder automatically at `termux_step_
 
 **Never run the build yourself. Always tell the user to run it and then stop and wait.**
 
-Once the package folder is ready, give the user this command and ask them to run it:
+Once the package folder is ready, give the user this command and ask them to run it.
+**Never run it yourself — always hand it to the user and stop.**
 
 ```bash
-# From your termux-packages repo root:
-./build-package.sh -a aarch64 <pkgname>
+# From inside your termux-packages/ directory:
+cd termux-packages
+./scripts/run-docker.sh ./build-package.sh -a aarch64 <pkgname>
 
-# If dependencies are already in the Termux repo (faster):
-./build-package.sh -a aarch64 -I <pkgname>
+# If dependencies are already installed on the device (faster, skips dep build):
+./scripts/run-docker.sh ./build-package.sh -a aarch64 -I <pkgname>
 ```
 
 Common arch values: `aarch64` (most devices, default), `arm`, `x86_64`, `i686`.
@@ -414,7 +416,7 @@ Ask the user to share the full error log. Then:
    for build system, language runtime, or complex dependency issues
 3. Propose a targeted fix — a new or updated patch, a new configure flag, or a new dependency
 4. Walk the user through applying the fix
-5. Tell the user to run `./build-package.sh -a aarch64 <pkgname>` again, then **stop and wait for them to report back**.
+5. Tell the user to run `cd termux-packages && ./scripts/run-docker.sh ./build-package.sh -a aarch64 <pkgname>` again, then **stop and wait for them to report back**.
 
 There is always a solution. Repeat this loop until the build succeeds and the package
 installs and runs correctly.
