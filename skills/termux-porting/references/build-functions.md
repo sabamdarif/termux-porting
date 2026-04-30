@@ -57,7 +57,7 @@ These can be defined in `build.sh` to customize behavior:
 | `termux_setup_zig` | Zig cross-compiler |
 | `termux_setup_ldc` | D cross-compiler |
 | `termux_setup_crystal` | Crystal |
-| `termux_setup_bpc` | Blueprint compiler |
+| `termux_setup_bpc` | Blueprint compiler (`blueprint-compiler`) — for GNOME/GTK packages using `.blp` UI files |
 | `termux_setup_capnp` | Cap'n Proto |
 | `termux_setup_treesitter` | tree-sitter |
 
@@ -71,6 +71,20 @@ These can be defined in `build.sh` to customize behavior:
 | `termux_setup_gir` | GObject Introspection cross-compile; also set `TERMUX_PKG_VERSIONED_GIR=false` |
 | `termux_setup_proot` | Run Android binaries in minimal container |
 | `termux_setup_no_integrated_as` | Use GNU Binutils `as` instead of integrated assembler |
+
+**When do you need `termux_setup_glib_cross_pkg_config_wrapper` + `glib-cross`?**
+Whenever the build system executes a GLib host utility to generate code or bundle resources.
+Look for any of the following in `meson.build`, `CMakeLists.txt`, `Makefile`, or `configure.ac`:
+
+| If you see this… | It runs this host tool |
+|---|---|
+| `gnome.compile_resources(...)` | `glib-compile-resources` |
+| `gnome.compile_schemas(...)` | `glib-compile-schemas` |
+| `gnome.mkenums(...)` | `glib-mkenums` |
+| `gnome.genmarshal(...)` | `glib-genmarshal` |
+
+Any of the above → add `glib-cross` to `TERMUX_PKG_BUILD_DEPENDS` and call
+`termux_setup_glib_cross_pkg_config_wrapper` in `termux_step_pre_configure`.
 
 ### KDE / KF6
 
