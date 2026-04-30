@@ -42,8 +42,10 @@ These apply to every single porting task, no exceptions:
    Every new package port starts there — field mapping, dep name lookup, source URL rules,
    worked example. If you skip it you are guessing at information that is written down.
 
-2. Never run `./scripts/run-docker.sh ./build-package.sh` yourself. Always give the command
-   to the user and stop to wait for their output.
+2. **Never run `./scripts/run-docker.sh ./build-package.sh` yourself. Ever. Under any circumstances.**
+   Do not run it "just to check", do not run it to get an error message, do not run it even
+   if the user seems to expect you to. Always write out the exact command, hand it to the user,
+   and stop talking. Wait for them to paste the output back.
 
 3. Never fill in `TERMUX_PKG_SHA256` unless you already have the archive. Leave the placeholder.
 
@@ -368,10 +370,9 @@ applies all `*.patch` files in the package folder automatically at `termux_step_
 
 ## Step 7 — Test the Build
 
-**Never run the build yourself. Always tell the user to run it and then stop and wait.**
+🛑 **You must never run this command yourself. Not once. Not ever. Hand it to the user and stop.**
 
-Once the package folder is ready, give the user this command and ask them to run it.
-**Never run it yourself — always hand it to the user and stop.**
+Once the package folder is ready, give the user the exact command to run:
 
 ```bash
 # From inside your termux-packages/ directory:
