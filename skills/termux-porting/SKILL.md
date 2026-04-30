@@ -49,14 +49,23 @@ These apply to every single porting task, no exceptions:
 
 3. Never fill in `TERMUX_PKG_SHA256` unless you already have the archive. Leave the placeholder.
 
+4. **Always check the local codebase first — never go remote unless local is broken.**
+   When porting or fixing any package, the very first action is to locate and read
+   the actual files on disk: the `termux-packages/` folder and the package source
+   directory. Read `build.sh`, patches, and source files from the local tree.
+   Only fall back to the remote repo (GitHub, upstream) if the local copy is
+   confirmed missing, corrupted, or incomplete.
+
 ---
 
 ## Workflow: Porting a New Package
 
 ### Step 0 — Verify Workspace Structure
 
-**Before doing anything else, confirm the user has the correct directory layout.**
-Ask them to run `ls` in their root working folder and check that it matches this structure:
+🛑 **Before doing anything else — before reading a PKGBUILD, before checking deps,
+before writing a single line — locate and confirm the local codebase on disk.**
+
+Ask the user to run `ls` in their root working folder and verify both folders exist:
 
 ```
 <ROOT-FOLDER>/
@@ -65,6 +74,11 @@ Ask them to run `ls` in their root working folder and check that it matches this
 ```
 
 **Both must be siblings under the same root folder — not nested inside each other.**
+
+Once confirmed, all subsequent file reads — `build.sh`, patches, source files,
+`meson.build`, `CMakeLists.txt`, anything — must come from these local folders.
+**Do not fetch from GitHub or any remote URL to inspect file contents unless the
+local copy is confirmed missing, corrupted, or incomplete.**
 
 If the structure is wrong or incomplete, **stop and tell the user exactly what to do**
 before proceeding. Use this exact guidance:
