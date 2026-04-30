@@ -10,11 +10,11 @@
 | 4 | `TERMUX_PKG_LICENSE_FILE` | no | Name of license file if not found automatically |
 | 5 | `TERMUX_PKG_MAINTAINER` | yes | Package maintainer (use `@termux` for official) |
 | 6 | `TERMUX_PKG_API_LEVEL` | no | Android API level (default: 24 on master, 21 on android-5) |
-| 7 | `TERMUX_PKG_VERSION` | yes | Package version |
+| 7 | `TERMUX_PKG_VERSION` | yes | Package version. Use a Bash array for multi-source packages (see below) |
 | 8 | `TERMUX_PKG_REVISION` | no | Bump on rebuilds without version change |
 | 9 | `TERMUX_PKG_SKIP_SRC_EXTRACT` | no | Skip source download/extraction (default: false) |
-| 10 | `TERMUX_PKG_SRCURL` | conditional | Archive URL or `git+https://....git` |
-| 11 | `TERMUX_PKG_SHA256` | conditional | SHA-256 of source archive; `SKIP_CHECKSUM` to disable |
+| 10 | `TERMUX_PKG_SRCURL` | conditional | Archive URL or `git+https://....git`. Use a Bash array for multi-source packages (see below) |
+| 11 | `TERMUX_PKG_SHA256` | conditional | SHA-256 of source archive; `SKIP_CHECKSUM` to disable. Use a Bash array for multi-source packages (see below) |
 | 12 | `TERMUX_PKG_GIT_BRANCH` | no | Git branch (default: `v$TERMUX_PKG_VERSION`) |
 | 13 | `TERMUX_PKG_METAPACKAGE` | no | Metapackage (default: false) |
 | 14 | `TERMUX_PKG_DEPENDS` | no | Comma-separated runtime deps |
@@ -45,6 +45,38 @@
 | — | `TERMUX_PKG_AUTO_UPDATE` | no | Enable auto-update via repology/GitHub |
 
 ## Environment/Config Variables
+
+## Multi-Source Packages
+
+When a package needs to download two or more source archives, use Bash arrays for
+`TERMUX_PKG_VERSION`, `TERMUX_PKG_SRCURL`, and `TERMUX_PKG_SHA256`. Indices must
+line up across all three arrays — index `[0]` is the primary source, `[1]` is the
+second, and so on.
+
+```bash
+TERMUX_PKG_VERSION=(
+    "1st-source-version"
+    "2nd-source-version"
+)
+TERMUX_PKG_SRCURL=(
+    "https://github.com/owner/repo/archive/refs/tags/${TERMUX_PKG_VERSION[0]}.tar.gz"
+    "https://github.com/owner/repo2/archive/refs/tags/${TERMUX_PKG_VERSION[1]}.tar.gz"
+)
+TERMUX_PKG_SHA256=(
+    "sha256sum-of-1st-tarball"
+    "sha256sum-of-2nd-tarball"
+)
+```
+
+- `TERMUX_PKG_VERSION[0]` is treated as the package's canonical version everywhere
+  else (e.g. the `.deb` version field).
+- Each URL is downloaded and extracted in order into separate subdirectories under
+  `$TERMUX_PKG_SRCDIR`.
+- Leave SHA256 values as the placeholder
+  `"Please Run sha256sum <archive>.tar.gz and paste the value here"` until the
+  archives are in hand.
+
+
 
 | Variable | Description |
 |----------|-------------|
