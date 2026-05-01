@@ -1,24 +1,5 @@
 # Common Porting Problems & Solutions
 
-## Path Replacements
-
-All hardcoded Linux paths must be replaced with Termux equivalents:
-
-| Linux Path | Termux Replacement |
-|---|---|
-| `/usr/` | `@TERMUX_PREFIX@/` |
-| `/etc` | `@TERMUX_PREFIX@/etc` |
-| `/tmp` | `@TERMUX_PREFIX@/tmp` |
-| `/home` | `@TERMUX_HOME@` |
-| `/opt` | `@TERMUX_PREFIX@/opt` |
-| `/lib`, `/lib64` | `@TERMUX_PREFIX@/lib` (no lib64) |
-| `/bin` | `@TERMUX_PREFIX@/bin` |
-
-The `@TERMUX_PREFIX@` and `@TERMUX_HOME@` placeholders are substituted by the build system
-from `$TERMUX_PREFIX` and `$TERMUX_HOME`.
-
----
-
 ## Bionic libc Differences
 
 | Problem | Fix |
