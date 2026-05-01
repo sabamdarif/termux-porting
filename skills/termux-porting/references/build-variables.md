@@ -43,6 +43,9 @@
 | 41 | `TERMUX_PKG_NO_SHEBANG_FIX` | no | Skip shebang fix (default: false) |
 | 44 | `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED` | no | Cannot build on-device (default: false) |
 | — | `TERMUX_PKG_AUTO_UPDATE` | no | Enable auto-update via repology/GitHub |
+| — | `TERMUX_PKG_PYTHON_RUNTIME_DEPS` | no | Comma-separated Python pip packages installed at runtime (e.g. `scour, pillow`). The build system auto-generates a postinst script that runs `pip install` for these. Use for Python apps that import pip-installable libraries not packaged as Termux debs. |
+| — | `TERMUX_PKG_PYTHON_COMMON_DEPS` | no | Python pip packages needed at both build and runtime |
+| — | `TERMUX_PKG_PYTHON_BUILD_DEPS` | no | Python pip packages needed only at build time |
 
 ## Environment/Config Variables
 

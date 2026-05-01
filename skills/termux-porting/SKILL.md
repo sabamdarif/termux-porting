@@ -4,13 +4,15 @@ description: >
   Expert guide for porting and patching Linux applications to run under Termux on Android,
   with minimal code changes. Use this skill whenever the user wants to: port a Linux app to
   Termux, patch a package to build under Android/NDK, write or fix a Termux build.sh or
-  build.gradle for a package, debug cross-compilation errors, create .patch files for Termux,
-  handle Termux-specific filesystem paths, deal with KDE/Qt packages on Termux, work with
-  GObject Introspection for Termux, write termux_step_* functions, or ask anything about
-  Termux package building, the package-builder Docker image, NDK cross-compilation, or
-  Termux's prefix filesystem layout. Always trigger on any mention of Termux packaging,
-  build.sh, termux_step_, TERMUX_PKG_, Android NDK cross-compilation, or porting Linux
-  software to Android/Termux.
+  build.gradle for a package, debug cross-compilation errors (Exec format error, MIME cache
+  errors, undefined symbols), create .patch files for Termux, handle Termux-specific
+  filesystem paths, deal with KDE/Qt packages on Termux, work with GObject Introspection
+  for Termux, port GNOME/GTK Python apps, port Electron/Chromium apps, upgrade existing
+  Termux ports to new versions, write termux_step_* functions, or ask anything about Termux
+  package building, the package-builder Docker image, NDK cross-compilation, or Termux's
+  prefix filesystem layout. Always trigger on any mention of Termux packaging, build.sh,
+  termux_step_, TERMUX_PKG_, Android NDK cross-compilation, gnome.post_install errors,
+  host_machine.system() checks, or porting Linux software to Android/Termux.
 ---
 
 # Termux Porting Skill
@@ -191,6 +193,12 @@ Choose the right build system setup function (call in `termux_step_pre_configure
 - Rust → `termux_setup_rust`
 - Go → `termux_setup_golang`
 - Node → `termux_setup_nodejs`
+- Blueprint (`.blp` UI files) → `termux_setup_bpc`
+
+For packages that should auto-update when new upstream versions are released, add:
+```bash
+TERMUX_PKG_AUTO_UPDATE=true
+```
 
 ### Step 3 — Identify What Needs Patching
 
@@ -238,6 +246,14 @@ apply, skip, or update each patch independently without untangling unrelated cha
 
 **How to create a patch — strict workflow:**
 
+`savepatch` is a small bash helper bundled with this skill at `scripts/savepatch`.
+It takes a git commit hash, derives a numbered filename from the commit subject,
+and writes the patch to a `patches/` folder. Install it once:
+```bash
+cp /path/to/termux-porting/scripts/savepatch ~/.local/bin/savepatch
+chmod +x ~/.local/bin/savepatch
+```
+
 1. Make your changes inside the **package source directory** (never inside `termux-packages/`)
 2. Stage and commit only the files for this one fix:
    ```bash
@@ -261,31 +277,10 @@ apply, skip, or update each patch independently without untangling unrelated cha
 
 Repeat steps 1–5 for every separate fix. Each commit builds on the last.
 
-### Step 5 — Install `savepatch` (one-time setup)
-
-`savepatch` is a small bash helper bundled with this skill. It takes a git commit hash,
-derives a numbered filename from the commit subject, and writes the patch to a `patches/`
-folder. Install it once on your machine:
-
-```bash
-# Copy from the skill's scripts folder to somewhere on your PATH
-cp /path/to/termux-porting/scripts/savepatch ~/.local/bin/savepatch
-chmod +x ~/.local/bin/savepatch
-```
-
-Or if you have the `.skill` file installed, the script is at:
-`~/.config/claude/skills/termux-porting/scripts/savepatch`
-
-**Usage:**
-```bash
-savepatch <commit-hash>
-# Example:
-savepatch 43184d474a753ede9c2ccecb1396e24604bd613e
-# → saves patches/0001-termux-fix-glob-for-android-bionic.patch
-```
-
-It auto-increments the numeric prefix (`0001-`, `0002-`, ...) based on existing files in
-`patches/`, and derives the filename from the commit subject line.
+Good commit message prefixes:
+- `termux: fix ...` for Bionic/Android compat fixes
+- `termux: disable ...` for features being turned off
+- `termux: replace hardcoded paths` for path patches
 
 ---
 
@@ -342,8 +337,6 @@ CFLAGS+=" -Wno-error"
 CXXFLAGS+=" -Wno-error"
 ```
 
----
-
 ## KDE / Qt Packages
 
 See [references/kde-porting.md](references/kde-porting.md) for full details.
@@ -367,6 +360,15 @@ Full instructions: [references/gir.md](references/gir.md)
 
 ---
 
+## Electron / Chromium Applications
+
+Electron apps bundle a full Chromium engine. Compiling takes 6+ hours, exceeding
+CI time limits, so the port is split across three packages (host-tools → engine → app).
+
+Full instructions: [references/electron-packages.md](references/electron-packages.md)
+
+---
+
 ## Complex Packages
 
 For patterns not covered in the main workflow — git submodules, host builds, vendored
@@ -384,7 +386,7 @@ package name mapping table (Arch → Termux) and subdir selection rules (`packag
 
 ---
 
-## Step 6 — Create the Package Folder Structure
+## Step 5 — Create the Package Folder Structure
 
 Once `build.sh` and all patches are ready, create the correct folder inside the
 `termux-packages` repo clone. Choose the right channel:
@@ -410,7 +412,7 @@ applies all `*.patch` files in the package folder automatically at `termux_step_
 
 ---
 
-## Step 7 — Test the Build
+## Step 6 — Test the Build
 
 🛑 **You must never run this command yourself. Not once. Not ever. Hand it to the user and stop.**
 
@@ -476,51 +478,14 @@ Everything after this point depends entirely on what the real build output says.
 
 ---
 
-## Step 8 — Patch Feedback Loop
+## Step 7 — Patch Feedback Loop
 
-### If the user says YES ✅
+### If the build succeeds ✅
 
-For each fix, follow this strict workflow inside the **package source directory**:
+Congratulations — the package is ready. If additional patches are needed later
+(e.g. runtime issues on the device), follow the patch workflow in Step 4.
 
-```bash
-# 1. Make your changes to the source files
-# 2. Stage only the files for THIS fix
-git add path/to/changed/file.c
-
-# 3. Commit
-git commit -m "termux: fix glob for android bionic"
-
-# 4. Run savepatch with that commit hash
-savepatch $(git rev-parse HEAD)
-# → writes patches/0001-termux-fix-glob-for-android-bionic.patch
-
-# 5. COPY (not move) the patch to the termux-packages folder
-cp patches/0001-termux-fix-glob-for-android-bionic.patch \
-   ../termux-packages/x11-packages/<pkgname>/
-```
-
-**After saving and copying, do not discard or reset the working tree.**
-The next fix is committed on top of the previous one. This is mandatory — if two
-patches touch the same file or nearby lines, the second patch's context lines must
-reflect the already-patched state, otherwise `git apply` will fail when the build
-system applies them in sequence.
-
-Repeat for each separate fix:
-```bash
-git add meson_options.txt src/udev-manager.c
-git commit -m "termux: make udev optional"
-savepatch $(git rev-parse HEAD)
-# → patches/0002-termux-make-udev-optional.patch
-cp patches/0002-termux-make-udev-optional.patch \
-   ../termux-packages/x11-packages/<pkgname>/
-```
-
-Good commit message prefixes:
-- `termux: fix ...` for Bionic/Android compat fixes
-- `termux: disable ...` for features being turned off
-- `termux: replace hardcoded paths` for path patches
-
-### If the user says NO ❌
+### If the build fails ❌
 
 Ask the user to share the full error log. Then:
 1. Read the error carefully — identify whether it's a linker error, missing header, configure
@@ -529,12 +494,35 @@ Ask the user to share the full error log. Then:
    for Bionic/NDK/OS-level issues, or [references/complex-packages.md](references/complex-packages.md)
    for build system, language runtime, or complex dependency issues
 3. Propose a targeted fix — a new or updated patch, a new configure flag, or a new dependency
-4. Walk the user through applying the fix
+4. Create patches using the workflow from Step 4 (commit → `savepatch` → copy)
 5. Tell the user to run `cd termux-packages && ./scripts/run-docker.sh ./build-package.sh -a aarch64 <pkgname>` again, then **stop and wait for them to report back**.
 
 There is always a solution. Repeat this loop until the build succeeds and the package
 installs and runs correctly.
 
+---
+
+## Upgrading an Existing Port
+
+When a package already exists in Termux and needs a version bump:
+
+1. **Update `TERMUX_PKG_VERSION`** in `build.sh` to the new version
+2. **Update `TERMUX_PKG_SRCURL`** if the URL pattern changed
+3. **Clear `TERMUX_PKG_SHA256`** — set it to the placeholder and let the user
+   download the new tarball and run `sha256sum` on it
+4. **Check if existing patches still apply** — download the new source, apply each
+   patch with `git apply --check`, and fix any that fail:
+   - If the patch context has shifted, update the context lines
+   - If upstream merged the fix, drop the patch entirely
+   - Renumber remaining patches to stay sequential (`0001-`, `0002-`, ...)
+5. **Check for new dependencies** — compare the old and new `meson.build`/`CMakeLists.txt`
+   for added `dependency()` calls or new `find_package()` requirements
+6. **Re-run the build** and go through the Step 7 feedback loop as normal
+
+When dropping a patch that upstream merged:
+```bash
+# Remove the merged patch
+rm termux-packages/x11-packages/<pkgname>/0002-fix-foo.patch
 ---
 
 ## Build Variables Reference
