@@ -278,7 +278,7 @@ First, detect the build environment:
 **If Docker:** give this command:
 ```bash
 cd termux-packages
-./scripts/run-docker.sh ./build-package.sh -a aarch64 <pkgname>
+./scripts/run-docker.sh ./build-package.sh -I -a aarch64 <pkgname>
 ```
 
 **If GitHub Actions:** tell the user to push and trigger the workflow, then download
