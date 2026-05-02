@@ -91,7 +91,7 @@ and what stage of porting you are in.
 | File | Read when… |
 |---|---|
 | [qt-porting.md](references/qt-porting.md) | Package uses Qt (Qt5/Qt6), KDE, KF5, or KF6 frameworks |
-| [gir.md](references/gir.md) | Package uses GObject Introspection (`.gir` / `.typelib` files) |
+| [gir.md](references/gir.md) | Package uses GObject Introspection — detected by `gnome.generate_gir()` in meson.build, `gobject-introspection` in Arch makedepends, or `.gir`/`.typelib` files in install. **Must read** — GIR requires manual user steps. |
 | [electron-packages.md](references/electron-packages.md) | Package is Electron or Chromium-based |
 
 This approach keeps context usage efficient — large references are read at the stage
@@ -174,7 +174,7 @@ The package folder for the new port goes inside the appropriate subdirectory:
 
 5. **Read the conditional references** — based on what you learned from the source:
    - Uses Qt or KDE? → read `qt-porting.md`
-   - Uses GIR? → read `gir.md`
+   - Uses GIR (`gnome.generate_gir()`, `gobject-introspection` makedep)? → **must read** `gir.md`
    - Electron app? → read `electron-packages.md`
    - Anticipate specific issues? → grep `complex-packages.md` or `porting-problems.md`
 
@@ -326,8 +326,13 @@ This applies to **any Qt app** — not just KDE.
 
 ## GObject Introspection (GIR)
 
-GIR cannot be cross-compiled inside the builder. Full instructions:
-[references/gir.md](references/gir.md)
+GIR cannot be cross-compiled inside the builder — it requires the user to build
+the package natively on their Linux PC to generate `.xml` dump files.
+
+**If the package uses GIR** (check for `gnome.generate_gir()` in `meson.build`,
+`gobject-introspection` in Arch `makedepends`, or any `.gir`/`.typelib` installs),
+you **must read [references/gir.md](references/gir.md)** and walk the user through
+the XML generation process step by step. Do not skip this.
 
 ---
 
