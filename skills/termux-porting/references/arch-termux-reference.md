@@ -370,5 +370,5 @@ feature it enables is needed and available on Android.
 - [ ] For any dep not found anywhere: port it first before continuing
 - [ ] Identify features to disable: docs, tests, systemd, udev, polkit
 - [ ] Check if GIR is needed (→ `references/gir.md`)
-- [ ] Check if KDE/Qt flags are needed (→ `references/kde-porting.md`, verify source first)
+- [ ] Check if Qt/KDE flags are needed (→ `references/qt-porting.md`, verify source first)
 - [ ] Decide subdir: `packages/`, `x11-packages/`, or `root-packages/`

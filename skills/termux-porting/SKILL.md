@@ -90,7 +90,7 @@ and what stage of porting you are in.
 
 | File | Read when… |
 |---|---|
-| [kde-porting.md](references/kde-porting.md) | Package uses KDE, Qt, KF5, or KF6 frameworks |
+| [qt-porting.md](references/qt-porting.md) | Package uses Qt (Qt5/Qt6), KDE, KF5, or KF6 frameworks |
 | [gir.md](references/gir.md) | Package uses GObject Introspection (`.gir` / `.typelib` files) |
 | [electron-packages.md](references/electron-packages.md) | Package is Electron or Chromium-based |
 
@@ -173,7 +173,7 @@ The package folder for the new port goes inside the appropriate subdirectory:
    - What might break on Android (hardcoded paths, systemd/udev checks, etc.)
 
 5. **Read the conditional references** — based on what you learned from the source:
-   - Uses KDE/Qt? → read `kde-porting.md`
+   - Uses Qt or KDE? → read `qt-porting.md`
    - Uses GIR? → read `gir.md`
    - Electron app? → read `electron-packages.md`
    - Anticipate specific issues? → grep `complex-packages.md` or `porting-problems.md`
@@ -316,10 +316,11 @@ and install successfully. Only then is the porting task complete.**
 
 ---
 
-## KDE / Qt Packages
+## Qt / KDE Packages
 
-See [references/kde-porting.md](references/kde-porting.md) for the full KDE/Qt porting
+See [references/qt-porting.md](references/qt-porting.md) for the full Qt/KDE porting
 guide including CMake flags, KF6 host tooling, and hardware module disabling.
+This applies to **any Qt app** — not just KDE.
 
 ---
 

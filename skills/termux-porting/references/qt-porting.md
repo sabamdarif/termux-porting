@@ -1,4 +1,9 @@
-# KDE / Qt Porting Reference
+# Qt / KDE Porting Reference
+
+This reference applies to **any package that uses Qt** (Qt5 or Qt6), including KDE/Plasma
+apps, standalone Qt apps, and any CMake project that links against Qt libraries.
+If the package you are porting has `find_package(Qt6` or `find_package(Qt5` or depends
+on any `kf6-*` / `kf5-*` framework, read this file.
 
 ## Standard Boilerplate — Verify Before Applying
 
