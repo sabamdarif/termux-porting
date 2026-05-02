@@ -226,7 +226,7 @@ Choose the right build system setup function (call in `termux_step_pre_configure
 - Rust → `termux_setup_rust`
 - Go → `termux_setup_golang`
 - Node → `termux_setup_nodejs`
-- Blueprint → `termux_setup_bpc`
+- Blueprint (`.blp` UI files) → call `termux_setup_bpc` in `termux_step_pre_configure`
 
 **Set `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` carefully** — use the flags you found by reading
 the package's build system config in Step 2. Don't guess at flag names.
