@@ -1,21 +1,74 @@
 # Patch Workflow Reference
 
-## One Patch Per Problem
+## Before Touching Any Code
 
-**Never bundle unrelated changes into one file.**
-Split patches by their purpose, for example:
+1. **Understand the issue first.** Read the error/log until you can state the root cause in
+   one sentence. No cause = no patch yet.
+2. **Understand the codebase token-efficiently.** Don't read files blindly: grep first for
+   symbols/paths/strings related to the issue, see where they're mentioned, then read only
+   the relevant files.
+3. **Stuck?** Check [complex-packages.md](complex-packages.md) and
+   [porting-problems.md](porting-problems.md), or grep the `termux-packages/` folder for a
+   keyword from the issue — another package likely hit it already.
 
-| Patch file | What it fixes |
+## The Fix Loop
+
+Every fix, in this order:
+
+1. Edit in the **package source directory** (never inside `termux-packages/`).
+2. Commit — all changes for this one issue in a single commit:
+   ```bash
+   git add path/to/changed/file.c
+   git commit -m "fix glob for android bionic" -m "why: Bionic has no glob(); link libandroid-glob"
+   ```
+3. Generate the patch with `savepatch` (bundled at `scripts/savepatch`; install once:
+   `cp scripts/savepatch ~/.local/bin/ && chmod +x ~/.local/bin/savepatch`):
+   ```bash
+   savepatch <commit-hash>
+   # → patches/0001-fix-glob-for-android-bionic.patch
+   ```
+4. **Copy** (not move) the patch into the package folder:
+   ```bash
+   cp patches/0001-*.patch ../termux-packages/x11-packages/<pkgname>/
+   ```
+5. Keep the commit — the next fix stacks on top so patch contexts stay valid in sequence.
+
+## Diff Hygiene
+
+- **Smallest possible diff.** Fewest lines that fix the issue. No refactors, no drive-by cleanup,
+  no unnecessary re-indentation (whitespace noise pollutes context lines).
+- **No comments in the code diff.** Comments fix nothing and bloat the diff. All explanation
+  goes in the patch description — i.e. the commit message body — where there's unlimited room.
+- Never break logic that works on Linux; wrap Android-specific code in `#ifdef __ANDROID__` /
+  `#ifdef __BIONIC__`.
+- Disable features impossible on Android rather than emulating them, unless another component
+  needs the feature.
+- A Termux-specific reimplementation only when patching would be so massive that version
+  upgrades become impractical.
+
+## One Issue = One Commit = One Patch
+
+| Patch | Fixes |
 |---|---|
-| `0001-fix-glob-for-android.patch` | Link against `libandroid-glob` |
-| `0002-disable-udev.patch` | Make udev optional via build flag |
-| `0003-fix-hardcoded-paths.patch` | Replace `/usr`, `/etc`, `/tmp` with `@TERMUX_PREFIX@` |
-| `0004-disable-systemd.patch` | Guard systemd includes behind `HAVE_SYSTEMD` |
+| `0001-fix-glob-for-android.patch` | link `libandroid-glob` |
+| `0002-disable-udev.patch` | udev optional via flag |
+| `0003-fix-hardcoded-paths.patch` | `/usr` etc → `@TERMUX_PREFIX@` |
 
-This makes each patch self-contained — when upgrading to a new upstream version, you can
-apply, skip, or update each patch independently without untangling unrelated changes.
-
----
+Never:
+- **Split one issue across several patches.** All changes for the same issue belong in the
+  same commit, even across many files.
+- **Bundle unrelated issues in one patch.** Each must be independently applicable/skippable
+  on upgrades.
+- **Fix a wrong old patch with a new patch.** If you learn patch N is wrong or insufficient,
+  amend that commit and regenerate — never add a later patch that undoes or partially redoes it:
+  ```bash
+  # if it's the last commit:
+  git add <files> && git commit --amend
+  # if older: git rebase -i <commit>^  → mark "edit", change, git commit --amend, continue
+  rm patches/000N-*.patch
+  savepatch <amended-hash>   # rename result to keep the original 000N number/order
+  cp patches/000N-*.patch ../termux-packages/<subdir>/<pkgname>/  # overwrite the stale copy
+  ```
 
 ## Patch Format — Unified Diff
 
@@ -29,61 +82,8 @@ apply, skip, or update each patch independently without untangling unrelated cha
  context line
 ```
 
----
-
-## How to Create a Patch — Strict Workflow
-
-`savepatch` is a small bash helper bundled with this skill at `scripts/savepatch`.
-It takes a git commit hash, derives a numbered filename from the commit subject,
-and writes the patch to a `patches/` folder. Install it once:
-```bash
-cp /path/to/termux-porting/scripts/savepatch ~/.local/bin/savepatch
-chmod +x ~/.local/bin/savepatch
-```
-
-### Step-by-step
-
-1. Make your changes inside the **package source directory** (never inside `termux-packages/`)
-2. Stage and commit only the files for this one fix:
-   ```bash
-   git add path/to/changed/file.c
-   git commit -m "termux: fix glob for android bionic"
-   ```
-3. Run `savepatch` with that commit hash:
-   ```bash
-   savepatch $(git rev-parse HEAD)
-   # → writes patches/0001-termux-fix-glob-for-android-bionic.patch
-   ```
-4. **Copy** (do not move) the patch into the termux-packages folder:
-   ```bash
-   cp patches/0001-termux-fix-glob-for-android-bionic.patch \
-      ../termux-packages/x11-packages/<pkgname>/
-   ```
-5. **Do not discard or reset your changes after committing.** The next fix must be
-   committed on top of the previous one. If two patches touch the same file or nearby
-   lines, the second patch's context lines must reflect the already-patched state —
-   otherwise `git apply` will fail when applying both patches in sequence.
-
-Repeat steps 1–5 for every separate fix. Each commit builds on the last.
-
----
-
 ## Commit Message Conventions
 
-Good commit message prefixes:
-- `fix ...` for Bionic/Android compat fixes
-- `disable ...` for features being turned off
-- `termux: replace hardcoded paths` for path patches (if it really really termux specific)
-
----
-
-## Patching Rules
-
-1. Make the fewest changes necessary — do not refactor
-2. Never break existing logic or features that work on Linux
-3. Wrap Android-specific code in `#ifdef __ANDROID__` or `#ifdef __BIONIC__` blocks
-4. Only create a Termux-specific reimplementation if the changes would be so massive
-   that future version upgrades become impractical
-5. Don't indent unnecessarily — extra whitespace creates noise in patch context lines
-6. Disable features that are impossible on Android rather than trying to emulate them,
-   *unless* that feature is required by other components
+- `fix ...` — Bionic/Android compat fixes
+- `disable ...` — features turned off
+- `termux: ...` — only for truly Termux-specific changes (e.g. path replacements)
