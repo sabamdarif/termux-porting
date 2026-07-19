@@ -71,9 +71,9 @@ Repeat steps 1–5 for every separate fix. Each commit builds on the last.
 ## Commit Message Conventions
 
 Good commit message prefixes:
-- `termux: fix ...` for Bionic/Android compat fixes
-- `termux: disable ...` for features being turned off
-- `termux: replace hardcoded paths` for path patches
+- `fix ...` for Bionic/Android compat fixes
+- `disable ...` for features being turned off
+- `termux: replace hardcoded paths` for path patches (if it really really termux specific)
 
 ---
 
