@@ -29,8 +29,19 @@ Read and reuse:
 | AUR | `aur.archlinux.org/packages/<pkg>/` |
 | Source + patches | `gitlab.archlinux.org/archlinux/packaging/packages/<pkg>/` |
 
-Always open the GitLab source — actual `PKGBUILD` + any `.patch` Arch ships (may already
-fix what you were about to). Not in Arch → try AUR → fall back to Debian/Ubuntu `debian/`.
+**Don't fetch Arch pages with a web-fetch tool** — Arch's sites run a bot-check that blocks
+AI tools, so the fetch returns a challenge page, not the PKGBUILD. Download with curl/wget
+into the workspace root instead (next to the source folder — keeping it on disk means free
+re-reads in every later step):
+```bash
+# official repos (raw file from the packaging GitLab):
+curl -fLo PKGBUILD-<pkg> "https://gitlab.archlinux.org/archlinux/packaging/packages/<pkg>/-/raw/main/PKGBUILD"
+# AUR:
+curl -fLo PKGBUILD-<pkg> "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=<pkg>"
+```
+Then read the downloaded file. Download any `.patch` Arch ships the same way (same raw-URL
+pattern — may already fix what you were about to). Not in Arch → try AUR → fall back to
+Debian/Ubuntu `debian/`.
 
 ## PKGBUILD → `build.sh` Field Mapping
 
@@ -162,7 +173,7 @@ else → `packages/`.
 
 ## Checklist Before `build.sh`
 
-- [ ] Read Arch PKGBUILD (or AUR) + every patch in its GitLab source
+- [ ] Download (curl/wget, not web-fetch — bot-check) + read Arch PKGBUILD (or AUR) + every patch in its GitLab source
 - [ ] Read related Termux port's `build.sh` + every `.patch`
 - [ ] Look up every dep in `{packages,x11-packages,disabled-packages}/`; port missing/disabled first
 - [ ] Disable: docs, tests, systemd, udev, polkit

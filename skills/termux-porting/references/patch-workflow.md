@@ -7,7 +7,11 @@
 2. **Understand the codebase token-efficiently.** Don't read files blindly: grep first for
    symbols/paths/strings related to the issue, see where they're mentioned, then read only
    the relevant files.
-3. **Stuck?** Check [complex-packages.md](complex-packages.md) and
+3. **Verify `patches/` is git-ignored in the source repo.** `savepatch` writes its output to
+   `patches/` inside the repo. If it isn't ignored, a later `git add -A` silently sweeps old
+   generated patches into your next fix commit — and they end up *inside* the new patch.
+   Step 0 sets this up at init time; if missing, fix now: `echo "patches/" >> .gitignore`.
+4. **Stuck?** Check [complex-packages.md](complex-packages.md) and
    [porting-problems.md](porting-problems.md), or grep the `termux-packages/` folder for a
    keyword from the issue — another package likely hit it already.
 
@@ -27,6 +31,9 @@ Every fix, in this order:
    savepatch <commit-hash>
    # → patches/0001-fix-glob-for-android-bionic.patch
    ```
+   The commit message (subject + body) becomes the patch description — the free text at the
+   top of the `.patch` file, before the first `diff` line. That's the only place explanation
+   belongs, so write the commit body well (see Diff Hygiene below).
 4. **Copy** (not move) the patch into the package folder:
    ```bash
    cp patches/0001-*.patch ../termux-packages/x11-packages/<pkgname>/
@@ -37,8 +44,31 @@ Every fix, in this order:
 
 - **Smallest possible diff.** Fewest lines that fix the issue. No refactors, no drive-by cleanup,
   no unnecessary re-indentation (whitespace noise pollutes context lines).
-- **No comments in the code diff.** Comments fix nothing and bloat the diff. All explanation
-  goes in the patch description — i.e. the commit message body — where there's unlimited room.
+- **Never — truly never — a comment inside a patch hunk.** The classic slip: while fixing, you
+  add an explanatory comment next to the changed line, commit it, and it's baked into the patch
+  forever. Comments fix nothing, bloat the diff, and shift context lines so the patch breaks on
+  upgrades. Every explanation goes in the **patch description** — the commit message body, which
+  `savepatch` places as free text at the top of the `.patch` file. A correct patch looks like:
+
+  ```
+  Bionic's NetworkInformation never reports "Online" reliably; only the
+  Disconnected state is trustworthy, so invert the check.
+                                          ← all explanation lives up here
+  diff --git a/discover/qml/DiscoverWindow.qml b/discover/qml/DiscoverWindow.qml
+  --- a/discover/qml/DiscoverWindow.qml
+  +++ b/discover/qml/DiscoverWindow.qml
+  @@ -48,7 +48,7 @@ Kirigami.ApplicationWindow {
+           }
+  -        if (NetworkInformation.reachability !== NetworkInformation.Reachability.Online) {
+  +        if (NetworkInformation.reachability === NetworkInformation.Reachability.Disconnected) {
+               connectionDialog.open();
+           }
+       }
+  ```
+
+  Inside the hunk: only real code and untouched context lines. No `// why: ...`, no
+  `# changed for Termux` — if you feel the urge to annotate, that text belongs in the
+  commit message body before you commit.
 - Never break logic that works on Linux; wrap Android-specific code in `#ifdef __ANDROID__` /
   `#ifdef __BIONIC__`.
 - Disable features impossible on Android rather than emulating them, unless another component

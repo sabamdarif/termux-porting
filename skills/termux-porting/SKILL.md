@@ -29,8 +29,10 @@ threads, and context summaries.
 2. **Never run the build.** Never execute `./build-package.sh` or `./scripts/run-docker.sh`.
    Write the command, give it to the user, stop your turn. Most important rule.
 3. **Fixes = git commit → `savepatch`.** Never hand-write a `.patch`; never edit only inside
-   `termux-packages/`. Flow: edit source → commit → `savepatch` → copy patch to package dir
-   ([references/patch-workflow.md](references/patch-workflow.md)).
+   `termux-packages/`. Flow: edit source → commit → `savepatch` → copy patch to package dir.
+   Creating **or updating** any patch, always follow
+   [references/patch-workflow.md](references/patch-workflow.md) — in particular: never a
+   comment inside a patch hunk; all explanation goes in the patch description (commit body).
 4. **No `TERMUX_PKG_SHA256`** unless you ran `sha256sum` on the archive. Else leave the placeholder.
 5. **Local first.** Answer dep/prior-art questions from the local `termux-packages/` checkout;
    go remote only when local is missing.
@@ -86,8 +88,16 @@ Two sibling folders:
 - `termux-packages/` missing → ask user to clone their fork.
 - Source missing → find best source (prefer release tarball over `git clone`; check
   `github.com/<owner>/<repo>/releases/latest`), give exact download/extract commands, stop.
-- Source not git → run `git init && git add -A && git commit -m orig`. Every later fix is a
-  commit on this; no repo = no patches.
+- Source not git → inside the source folder:
+  ```bash
+  git init
+  mkdir -p patches && echo "patches/" >> .gitignore
+  git add -A && git commit -m orig
+  ```
+  The `patches/` ignore is not optional: `savepatch` writes generated patches there, and
+  without it a later `git add -A` sweeps old patches into a fix commit — and into the next
+  patch. (Source already a git repo → still add the ignore.) Every later fix is a commit on
+  this; no repo = no patches.
 - Source inside `termux-packages/` → move it out.
 
 Package folder destination: GUI/X11 → `x11-packages/<pkg>/`; root tools → `root-packages/<pkg>/`;
@@ -113,6 +123,8 @@ In order:
 1. Search local `termux-packages/` (incl. `disabled-packages/`) for an existing/related port.
    Found → read its build.sh + every patch; each is a solved problem.
 2. Read the Arch PKGBUILD (official or AUR) — authoritative deps, flags, patches, URL.
+   Arch's bot-check blocks AI fetch tools: download it with curl/wget into the workspace
+   root, then read the local file (URLs + commands in arch-termux-reference.md, Step 1B).
 3. Read the package's build config (`meson.build`, `CMakeLists.txt`, `configure.ac`,
    `Cargo.toml`, `setup.py`) — verifies deps, reveals flags, shows what breaks on Android.
 4. **Detect type, read the matching ref — mandatory, gates Step 4:**
@@ -212,7 +224,8 @@ Ends only when every package (deps + main) builds and installs. Rules 2 & 3 stil
 Same pipeline, abbreviated:
 1. Bump `TERMUX_PKG_VERSION` (+ `TERMUX_PKG_SRCURL` if pattern changed).
 2. Reset `TERMUX_PKG_SHA256` to placeholder.
-3. `git apply --check` each patch: context shifted → refresh (commit → savepatch); merged upstream
+3. `git apply --check` each patch: context shifted → refresh (commit → savepatch, per
+   [references/patch-workflow.md](references/patch-workflow.md)); merged upstream
    → drop, renumber rest.
 4. Diff old vs new config for new deps.
 5. Hand off (Step 7), run feedback loop (Step 8).

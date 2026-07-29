@@ -56,7 +56,13 @@ num_prefix=$(printf "%04d" "$next_num")
 # Generate patch filename
 patch_filename="patches/${num_prefix}-${subject}.patch"
 
-# Create the patch file
-git diff "${COMMIT}^!" >"$patch_filename"
+# Create the patch file: commit message (subject + body) becomes the patch
+# description at the top, followed by the diff. `patch -p1` and `git apply`
+# both skip the leading text when applying.
+{
+    git log -1 --pretty=%B "$COMMIT"
+    echo
+    git diff "${COMMIT}^!"
+} >"$patch_filename"
 
 echo "Saved $patch_filename"
