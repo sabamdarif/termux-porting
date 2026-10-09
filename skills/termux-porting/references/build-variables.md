@@ -84,12 +84,40 @@ TERMUX_PKG_SHA256=(
 | `TERMUX_TOPDIR`             | Base dir for build environment (default: `$HOME/.termux-build`) |
 | `TERMUX_PKG_MAKE_PROCESSES` | Number of `make` jobs (default: `nproc`)                        |
 | `TERMUX_ARCH`               | Target CPU arch (default: `aarch64`)                            |
+| `TERMUX_ARCH_BITS`          | Target width `32` (arm, i686) or `64` (aarch64, x86_64)         |
 | `TERMUX_CONTINUE_BUILD`     | Skip extraction/configure, go straight to make                  |
 | `TERMUX_DEBUG_BUILD`        | Debug build — no strip, no optimization                         |
 | `TERMUX_INSTALL_DEPS`       | Install deps from repos instead of building                     |
 | `TERMUX_QUIET_BUILD`        | Reduce `make` output                                            |
 | `TERMUX_SKIP_DEPCHECK`      | Skip dependency checks                                          |
 | `TERMUX_OUTPUT_DIR`         | Output dir for `.deb`/`.pkg.tar.xz` files                       |
+
+## Architecture Conditionals — Prefer `TERMUX_ARCH_BITS`
+
+When a `build.sh` branch depends only on 32- vs 64-bit — not the exact CPU — test
+`TERMUX_ARCH_BITS`, not a list of arches. The four arches collapse to two widths
+(`arm`/`i686` → `32`, `aarch64`/`x86_64` → `64`), and the width is what such logic
+actually cares about.
+
+Why it's the better form:
+
+- **Can't drop an arch.** An `||` chain is one forgotten clause from silently
+  breaking an arch (e.g. omitting `i686`); `== 32` covers both 32-bit arches by
+  construction.
+- **Reads as intent** (`32` says "32-bit"), and it's the majority idiom in the tree.
+
+```bash
+# instead of
+if [ "$TERMUX_ARCH" = "arm" ] || [ "$TERMUX_ARCH" = "i686" ]; then …       # 32-bit
+if [ "$TERMUX_ARCH" = "aarch64" ] || [ "$TERMUX_ARCH" = "x86_64" ]; then … # 64-bit
+# write
+if [[ "$TERMUX_ARCH_BITS" == "32" ]]; then …
+if [[ "$TERMUX_ARCH_BITS" == "64" ]]; then …
+```
+
+Keep testing `TERMUX_ARCH` directly only when the exact CPU matters (ARM NEON
+`-mfpu`, x86 SIMD, per-arch URLs/patches, `TERMUX_PKG_EXCLUDED_ARCHES`) — there
+`arm` and `i686` need different handling despite sharing a width.
 
 ## App Config Variables (`properties.sh`)
 
