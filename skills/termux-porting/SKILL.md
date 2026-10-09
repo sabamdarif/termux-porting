@@ -24,7 +24,7 @@ Bind on every reply while a port runs — through build errors, side questions, 
 threads, and context summaries.
 
 1. **Know your step.** You're always in one step (0–8). Check its gate before acting. If a
-   gate needs a reference you haven't read *this session*, read it now. After a summary you
+   gate needs a reference you haven't read _this session_, read it now. After a summary you
    may only think you read it — re-read when unsure.
 2. **Never run the build.** Never execute `./build-package.sh` or `./scripts/run-docker.sh`.
    Write the command, give it to the user, stop your turn. Most important rule.
@@ -44,47 +44,49 @@ across long threads.
 
 ## Termux ≠ Linux
 
-| Linux | Termux |
-|---|---|
-| `/` | `$PREFIX` = `/data/data/com.termux/files/usr` |
-| `/usr/bin`, `/usr/lib` | `$PREFIX/bin`, `$PREFIX/lib` |
-| `/home/user` | `$TERMUX_HOME` = `/data/data/com.termux/files/home` |
-| glibc | Bionic — many GNU extensions missing |
+| Linux                  | Termux                                              |
+| ---------------------- | --------------------------------------------------- |
+| `/`                    | `$PREFIX` = `/data/data/com.termux/files/usr`       |
+| `/usr/bin`, `/usr/lib` | `$PREFIX/bin`, `$PREFIX/lib`                        |
+| `/home/user`           | `$TERMUX_HOME` = `/data/data/com.termux/files/home` |
+| glibc                  | Bionic — many GNU extensions missing                |
 
 **Patch every hardcoded path** in source:
 
-| Linux | Termux |
-|---|---|
-| `/usr/` | `@TERMUX_PREFIX@/` |
-| `/etc`, `/tmp`, `/opt`, `/bin` | `@TERMUX_PREFIX@/…` |
-| `/lib`, `/lib64` | `@TERMUX_PREFIX@/lib` (no lib64) |
-| `/home` | `@TERMUX_HOME@` |
+| Linux                          | Termux                           |
+| ------------------------------ | -------------------------------- |
+| `/usr/`                        | `@TERMUX_PREFIX@/`               |
+| `/etc`, `/tmp`, `/opt`, `/bin` | `@TERMUX_PREFIX@/…`              |
+| `/lib`, `/lib64`               | `@TERMUX_PREFIX@/lib` (no lib64) |
+| `/home`                        | `@TERMUX_HOME@`                  |
 
 `@TERMUX_PREFIX@` / `@TERMUX_HOME@` are substituted by the build system.
 Builds cross-compile in `ghcr.io/termux/package-builder:latest` — the user runs it, never you.
 
 ## Pipeline
 
-| Step | Name | Gate |
-|---|---|---|
-| 0 | Verify workspace | first |
-| 1 | Required reading | workspace confirmed |
-| 2 | Research package | Step 1 refs read this session |
-| 3 | Dependency graph | research done |
-| 4 | Write `build.sh` | dep graph shown; Qt/GIR/Electron ref read if it applies |
-| 5 | Scan source & patch | build.sh drafted; source is git repo; patch-workflow.md read this session |
-| 6 | Assemble package folder | build.sh + patches exist |
-| 7 | Hand off build | folder complete |
-| 8 | Build feedback loop | user reported a result |
+| Step | Name                    | Gate                                                                      |
+| ---- | ----------------------- | ------------------------------------------------------------------------- |
+| 0    | Verify workspace        | first                                                                     |
+| 1    | Required reading        | workspace confirmed                                                       |
+| 2    | Research package        | Step 1 refs read this session                                             |
+| 3    | Dependency graph        | research done                                                             |
+| 4    | Write `build.sh`        | dep graph shown; Qt/GIR/Electron ref read if it applies                   |
+| 5    | Scan source & patch     | build.sh drafted; source is git repo; patch-workflow.md read this session |
+| 6    | Assemble package folder | build.sh + patches exist                                                  |
+| 7    | Hand off build          | folder complete                                                           |
+| 8    | Build feedback loop     | user reported a result                                                    |
 
 ### Step 0 — Verify Workspace
 
 Two sibling folders:
+
 ```
 <root>/
 ├── <package-source>/     ← upstream source, git-initialized
 └── termux-packages/      ← user's fork
 ```
+
 - `termux-packages/` missing → ask user to clone their fork.
 - Source missing → find best source (prefer release tarball over `git clone`; check
   `github.com/<owner>/<repo>/releases/latest`), give exact download/extract commands, stop.
@@ -108,6 +110,7 @@ Don't proceed until confirmed.
 ### Step 1 — Required Reading
 
 Read in order, before anything else — the whole translation method lives here:
+
 1. [references/arch-termux-reference.md](references/arch-termux-reference.md) — full read.
    Arch PKGBUILD → Termux build.sh translation, dep lookup, source URL rules, worked example.
 2. [references/build-variables.md](references/build-variables.md) — every `TERMUX_PKG_*`, so
@@ -120,6 +123,7 @@ If summarized and no longer in context, re-read before your next action.
 ### Step 2 — Research
 
 In order:
+
 1. Search local `termux-packages/` (incl. `disabled-packages/`) for an existing/related port.
    Found → read its build.sh + every patch; each is a solved problem.
 2. Read the Arch PKGBUILD (official or AUR) — authoritative deps, flags, patches, URL.
@@ -129,11 +133,11 @@ In order:
    `Cargo.toml`, `setup.py`) — verifies deps, reveals flags, shows what breaks on Android.
 4. **Detect type, read the matching ref — mandatory, gates Step 4:**
 
-   | If package… | Read before build.sh |
-   |---|---|
-   | uses Qt/KDE/KF5/KF6 (any Qt app) | [references/qt-porting.md](references/qt-porting.md) |
+   | If package…                                                                                                                | Read before build.sh                                                                      |
+   | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+   | uses Qt/KDE/KF5/KF6 (any Qt app)                                                                                           | [references/qt-porting.md](references/qt-porting.md)                                      |
    | uses GIR — `gnome.generate_gir()`, `gobject-introspection` in makedepends, or `.gir`/`.typelib` installs (common in GNOME) | [references/gir.md](references/gir.md) — GIR can't cross-compile; needs manual user steps |
-   | Electron/Chromium | [references/electron-packages.md](references/electron-packages.md) |
+   | Electron/Chromium                                                                                                          | [references/electron-packages.md](references/electron-packages.md)                        |
 
 ### Step 3 — Dependency Graph
 
@@ -149,9 +153,10 @@ In order:
 
 ### Step 4 — Write `build.sh`
 
-*Gate: Steps 1–3 done; applicable Qt/GIR/Electron ref read.*
+_Gate: Steps 1–3 done; applicable Qt/GIR/Electron ref read._
 
 Translate the PKGBUILD via arch-termux-reference.md. Minimum:
+
 ```bash
 TERMUX_PKG_HOMEPAGE=""
 TERMUX_PKG_DESCRIPTION=""
@@ -162,6 +167,7 @@ TERMUX_PKG_SRCURL=""
 TERMUX_PKG_SHA256="Please Run sha256sum source.tar.gz and paste the value here"
 TERMUX_PKG_DEPENDS=""
 ```
+
 Build-system setup (in `termux_step_pre_configure` when needed):
 CMake → `termux_setup_cmake` · Meson → `termux_setup_meson` (+ libs: `export TERMUX_MESON_ENABLE_SOVERSION=1`) ·
 Vala → add `valac` to build deps · Rust → `termux_setup_rust` · Go → `termux_setup_golang` ·
@@ -172,12 +178,13 @@ Auto-update: `TERMUX_PKG_AUTO_UPDATE=true`.
 
 ### Step 5 — Scan Source & Patch
 
-*Gate: source is git repo with `orig` commit; patch-workflow.md read this session.*
+_Gate: source is git repo with `orig` commit; patch-workflow.md read this session._
 
 Grep source for `/usr /etc /tmp /home /opt /var /bin /lib`, patch each per the path table.
 Mandatory — hardcoded paths are the #1 breakage and fail only at runtime.
 
 Other usual suspects (details: grep [references/porting-problems.md](references/porting-problems.md)):
+
 - `glob`/`globfree` → `-landroid-glob` + `libandroid-glob` dep
 - `execinfo.h`/`backtrace()` → absent in Bionic
 - systemd/udev/polkit → disable via flags
@@ -190,6 +197,7 @@ Never bundle fixes; never hand-write a diff.
 ### Step 6 — Assemble Package Folder
 
 `build.sh` + all `*.patch` directly in the folder (build system auto-applies them):
+
 ```
 x11-packages/foo/
 ├── build.sh
@@ -200,11 +208,14 @@ x11-packages/foo/
 ### Step 7 — Hand Off Build
 
 🛑 Never run it yourself. Ask the environment, give the command:
+
 ```bash
 cd termux-packages
 ./scripts/run-docker.sh ./build-package.sh -I -a aarch64 <pkgname>
 ```
+
 GitHub Actions → user pushes, triggers workflow, downloads log. Then:
+
 > "Run that and paste the full output if it errors."
 
 Turn ends. Don't proceed until they report back.
@@ -222,6 +233,7 @@ Ends only when every package (deps + main) builds and installs. Rules 2 & 3 stil
 ## Upgrading an Existing Port
 
 Same pipeline, abbreviated:
+
 1. Bump `TERMUX_PKG_VERSION` (+ `TERMUX_PKG_SRCURL` if pattern changed).
 2. Reset `TERMUX_PKG_SHA256` to placeholder.
 3. `git apply --check` each patch: context shifted → refresh (commit → savepatch, per

@@ -9,7 +9,7 @@
    the relevant files.
 3. **Verify `patches/` is git-ignored in the source repo.** `savepatch` writes its output to
    `patches/` inside the repo. If it isn't ignored, a later `git add -A` silently sweeps old
-   generated patches into your next fix commit — and they end up *inside* the new patch.
+   generated patches into your next fix commit — and they end up _inside_ the new patch.
    Step 0 sets this up at init time; if missing, fix now: `echo "patches/" >> .gitignore`.
 4. **Stuck?** Check [complex-packages.md](complex-packages.md) and
    [porting-problems.md](porting-problems.md), or grep the `termux-packages/` folder for a
@@ -69,6 +69,7 @@ Every fix, in this order:
   Inside the hunk: only real code and untouched context lines. No `// why: ...`, no
   `# changed for Termux` — if you feel the urge to annotate, that text belongs in the
   commit message body before you commit.
+
 - Never break logic that works on Linux; wrap Android-specific code in `#ifdef __ANDROID__` /
   `#ifdef __BIONIC__`.
 - Disable features impossible on Android rather than emulating them, unless another component
@@ -78,13 +79,14 @@ Every fix, in this order:
 
 ## One Issue = One Commit = One Patch
 
-| Patch | Fixes |
-|---|---|
-| `0001-fix-glob-for-android.patch` | link `libandroid-glob` |
-| `0002-disable-udev.patch` | udev optional via flag |
-| `0003-fix-hardcoded-paths.patch` | `/usr` etc → `@TERMUX_PREFIX@` |
+| Patch                             | Fixes                          |
+| --------------------------------- | ------------------------------ |
+| `0001-fix-glob-for-android.patch` | link `libandroid-glob`         |
+| `0002-disable-udev.patch`         | udev optional via flag         |
+| `0003-fix-hardcoded-paths.patch`  | `/usr` etc → `@TERMUX_PREFIX@` |
 
 Never:
+
 - **Split one issue across several patches.** All changes for the same issue belong in the
   same commit, even across many files.
 - **Bundle unrelated issues in one patch.** Each must be independently applicable/skippable

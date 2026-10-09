@@ -5,6 +5,7 @@ which exceeds GitHub Actions' hard per-job limit. The solution is to split the p
 across multiple packages that chain together.
 
 **Canonical reference** — always read these before writing anything:
+
 - [`x11-packages/chromium-host-tools`](https://github.com/termux/termux-packages/tree/master/x11-packages/chromium-host-tools)
 - [`x11-packages/chromium`](https://github.com/termux/termux-packages/tree/master/x11-packages/chromium)
 - [`x11-packages/electron-host-tools-for-code-oss`](https://github.com/termux/termux-packages/tree/master/x11-packages/electron-host-tools-for-code-oss)
@@ -23,9 +24,11 @@ In the app's repo, check `package.json` (or `.nvmrc` / `electron` field under
 `devDependencies`) to find the exact Electron version it requires.
 
 Then look up which Chromium version that Electron release bundles:
+
 ```
 https://releases.electronjs.org/releases/stable
 ```
+
 Find your Electron version in the list — the `chromium` column is the Chromium version.
 
 ### Step 2 — Check what Chromium version Termux currently has
@@ -124,6 +127,7 @@ cp -r termux-packages/x11-packages/chromium-host-tools/jumbo-patches \
 ```
 
 Then edit `build.sh` — the only things that change from the code-oss version are:
+
 - `TERMUX_PKG_VERSION` → the Electron version the app needs
 - Every occurrence of `code-oss` in variable values, install paths, and opt dir names
   → replace with `<pkgname>`
@@ -158,6 +162,7 @@ not `electron-host-tools-for-code-oss`.
 
 This is the only package where you write original logic. Use `code-oss/build.sh`
 as the structural reference but replace:
+
 - The source URL and version with the app's own repo and release
 - The gulp/npm build target with whatever the app uses
 - `npm_config_nodedir` path: `$TERMUX_PREFIX/lib/<pkgname>/node_headers`
@@ -173,6 +178,7 @@ Never run the builds yourself. Tell the user to run each command and stop to wai
 for their report before proceeding to the next step.
 
 Tell the user:
+
 ```
 Please run from inside termux-packages/:
   ./scripts/run-docker.sh ./build-package.sh -I -a aarch64 electron-host-tools-for-<pkgname>
@@ -180,6 +186,7 @@ Then paste the output (success or error).
 ```
 
 Wait for their reply. If it succeeded, tell them:
+
 ```
 Please run from inside termux-packages/:
   ./scripts/run-docker.sh ./build-package.sh -I -a aarch64 electron-for-<pkgname>
@@ -187,6 +194,7 @@ Then paste the output.
 ```
 
 Wait again. If that succeeded:
+
 ```
 Please run from inside termux-packages/:
   ./scripts/run-docker.sh ./build-package.sh -I -a aarch64 <pkgname>

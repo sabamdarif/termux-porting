@@ -13,6 +13,7 @@ the scanner.
 ## When Does a Package Need GIR?
 
 A package needs GIR handling when any of these are true:
+
 - `meson.build` or `CMakeLists.txt` calls `gnome.generate_gir()` or `g_ir_scanner`
 - The Arch PKGBUILD has `gobject-introspection` in `makedepends`
 - The package installs any `.gir` or `.typelib` file
@@ -32,6 +33,7 @@ TERMUX_PKG_DISABLE_GIR=false
 ```
 
 And in `termux_step_pre_configure`:
+
 ```bash
 termux_step_pre_configure() {
     termux_setup_gir
@@ -55,11 +57,13 @@ Look at the package's `build.sh` to find all its dependencies. Translate those
 Termux package names to the user's system package names.
 
 **Detect the user's system first:**
+
 > "What Linux distro are you on? (Ubuntu/Debian, Arch, Fedora, etc.)"
 
 Then give exact install commands. Example for a GTK4 app:
 
 **Ubuntu/Debian:**
+
 ```bash
 sudo apt install \
   libglib2.0-dev libgtk-4-dev libpango1.0-dev libadwaita-1-dev \
@@ -68,11 +72,13 @@ sudo apt install \
 ```
 
 **Arch:**
+
 ```bash
 sudo pacman -S glib2 gtk4 pango libadwaita gobject-introspection meson ninja
 ```
 
 **Fedora:**
+
 ```bash
 sudo dnf install \
   glib2-devel gtk4-devel pango-devel libadwaita-devel \
@@ -91,6 +97,7 @@ main workflow. Tell them:
 > "Go to your package source directory and run these commands:"
 
 **For Meson packages:**
+
 ```bash
 cd <package-source-dir>
 export GI_SCANNER_DEBUG=save-temps
@@ -100,6 +107,7 @@ ninja
 ```
 
 **For CMake packages:**
+
 ```bash
 cd <package-source-dir>
 export GI_SCANNER_DEBUG=save-temps
@@ -116,6 +124,7 @@ find builddir -name 'tmp-introspected*' -type d
 ```
 
 > "Inside each `tmp-introspectedXXXXXXXX/` directory you'll find:
+>
 > - A `.c` file (e.g. `Foo-1.0.c`)
 > - An `.xml` file
 >
@@ -140,6 +149,7 @@ Replace `x11-packages` with `packages` or `root-packages` as appropriate.
 
 **When the user says done:** verify by checking the gir folder exists and contains
 the expected `.xml` files:
+
 ```bash
 ls <path-to-termux-packages>/x11-packages/<pkgname>/gir/
 ```
@@ -171,16 +181,20 @@ done
 ## Troubleshooting GIR
 
 ### `g-ir-scanner: error: can't resolve libraries to shared libraries`
+
 The scanner can't find the just-built `.so`. Make sure `ninja install` ran
 (or `make install`), or set `LD_LIBRARY_PATH` to include the build output directory.
 
 ### `ERROR: g-ir-scanner failed with status 1`
+
 Usually a missing dependency header. Check the full scanner log — it will say
 which header or symbol is missing. Install the corresponding `-dev` package on
 the user's Linux PC.
 
 ### `No tmp-introspected* directories found`
+
 `GI_SCANNER_DEBUG=save-temps` was not set before the build. Clean and rebuild:
+
 ```bash
 export GI_SCANNER_DEBUG=save-temps
 ninja -C builddir -t clean
@@ -188,13 +202,16 @@ ninja -C builddir
 ```
 
 ### Package builds fine in Termux builder but `.typelib` is missing
+
 The XML files were placed in the wrong folder. Verify:
+
 ```bash
 ls <termux-packages>/x11-packages/<pkgname>/gir/
 # Should contain .xml files like Foo-1.0.xml
 ```
 
 ### `TERMUX_PKG_VERSIONED_GIR` — when to set it true
+
 Leave it `false` for new ports (XML files go in `<pkgname>/gir/`).
 Set to `true` only if the package already exists in Termux with versioned GIR
 files in `<pkgname>/gir/<version>/` and you need backward compatibility.

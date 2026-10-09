@@ -10,13 +10,13 @@ on any `kf6-*` / `kf5-*` framework, read this file.
 **Do NOT blindly paste this boilerplate.** Before adding any of the three blocks below,
 check the package's source code to confirm each option is actually supported:
 
-| What to add | What to verify first |
-|---|---|
-| `extra-cmake-modules` in `BUILD_DEPENDS` | Search `CMakeLists.txt` for `find_package(ECM` or `include(ECMInstallIcons)` or any `ecm_*` macro call |
-| `-DCMAKE_SYSTEM_NAME=Linux` | Check `CMakeLists.txt` for `if(CMAKE_SYSTEM_NAME STREQUAL "Linux")` or `if(UNIX AND NOT APPLE)` — only add if the package gates features on this check |
-| `-DKDE_INSTALL_QMLDIR=lib/qt6/qml` | Search for `install(... DESTINATION ${KDE_INSTALL_QMLDIR}` or `qt_install_qml_files` — only add if the package installs QML files |
-| `-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins` | Search for `install(... DESTINATION ${KDE_INSTALL_QTPLUGINDIR}` — only add if the package installs Qt plugins |
-| `KF6_HOST_TOOLING` | Search `CMakeLists.txt` for `kconfig_compiler_kf6` or `find_package(KF6` — only add if the package uses KF6 framework modules that need host tools |
+| What to add                                 | What to verify first                                                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `extra-cmake-modules` in `BUILD_DEPENDS`    | Search `CMakeLists.txt` for `find_package(ECM` or `include(ECMInstallIcons)` or any `ecm_*` macro call                                                 |
+| `-DCMAKE_SYSTEM_NAME=Linux`                 | Check `CMakeLists.txt` for `if(CMAKE_SYSTEM_NAME STREQUAL "Linux")` or `if(UNIX AND NOT APPLE)` — only add if the package gates features on this check |
+| `-DKDE_INSTALL_QMLDIR=lib/qt6/qml`          | Search for `install(... DESTINATION ${KDE_INSTALL_QMLDIR}` or `qt_install_qml_files` — only add if the package installs QML files                      |
+| `-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins` | Search for `install(... DESTINATION ${KDE_INSTALL_QTPLUGINDIR}` — only add if the package installs Qt plugins                                          |
+| `KF6_HOST_TOOLING`                          | Search `CMakeLists.txt` for `kconfig_compiler_kf6` or `find_package(KF6` — only add if the package uses KF6 framework modules that need host tools     |
 
 Once verified, apply only what is actually needed:
 
@@ -55,12 +55,12 @@ Only set during cross-compilation (`TERMUX_ON_DEVICE_BUILD == false`).
 
 ## Additional Build Depends by Feature
 
-| Feature | Add to `TERMUX_PKG_BUILD_DEPENDS` |
-|---|---|
-| Uses `kconfig_compiler_kf6` | `kf6-kconfig-cross-tools` |
-| Uses `kconfig_compiler_kf5` | `kf5-kconfig-cross-tools` |
-| Builds documentation | `kf6-kdoctools` / `kf5-doctools` |
-| Any other KF6 framework | `kf6-<name>` as needed |
+| Feature                     | Add to `TERMUX_PKG_BUILD_DEPENDS` |
+| --------------------------- | --------------------------------- |
+| Uses `kconfig_compiler_kf6` | `kf6-kconfig-cross-tools`         |
+| Uses `kconfig_compiler_kf5` | `kf5-kconfig-cross-tools`         |
+| Builds documentation        | `kf6-kdoctools` / `kf5-doctools`  |
+| Any other KF6 framework     | `kf6-<name>` as needed            |
 
 ## Common KDE Dependencies (runtime)
 
