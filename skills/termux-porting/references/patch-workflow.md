@@ -113,9 +113,3 @@ Never:
 +added line
  context line
 ```
-
-## Commit Message Conventions
-
-- `fix ...` — Bionic/Android compat fixes
-- `disable ...` — features turned off
-- `termux: ...` — only for truly Termux-specific changes (e.g. path replacements)
