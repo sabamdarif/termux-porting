@@ -1,14 +1,9 @@
 ---
 name: termux-porting
 description: >
-  Port and patch Linux apps to run under Termux on Android with minimal code changes.
-  Use whenever the user wants to: port a Linux app to Termux, patch a package to build
-  under Android/NDK, write or fix a Termux build.sh, debug cross-compile errors (Exec
-  format error, MIME cache, undefined symbols), create .patch files, handle Termux paths,
-  port KDE/Qt, GObject-Introspection, GNOME/GTK, or Electron apps, upgrade an existing
-  port, or write termux_step_* / TERMUX_PKG_* code. Trigger on any mention of Termux
-  packaging, build.sh, termux_step_, TERMUX_PKG_, NDK cross-compilation, package-builder
-  Docker image, or porting Linux software to Android/Termux.
+  Porting or patch Linux apps to run under Termux on Android,
+  updaing a termux package failed update and update it to it's latest version,
+  or fixing any existing issue in any package in termux-packages.
 ---
 
 # Termux Porting Pipeline
