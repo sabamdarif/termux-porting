@@ -57,19 +57,19 @@ step functions and `termux_setup_*` helpers in
 
 ## References
 
-| Reference | Read when |
-| --------- | --------- |
-| [references/termux-paths.md](references/termux-paths.md) | Patching hardcoded paths; choosing `.patch` vs `.diff` |
-| [references/arch-termux-reference.md](references/arch-termux-reference.md) | Starting any new port; PKGBUILD → build.sh translation |
-| [references/build-variables.md](references/build-variables.md) | Writing or editing any `build.sh` |
-| [references/build-functions.md](references/build-functions.md) | Need step functions or `termux_setup_*` helpers |
-| [references/patch-workflow.md](references/patch-workflow.md) | Creating or updating any patch |
-| [references/updating.md](references/updating.md) | Version bump, failed auto-update, revbump, fix without bump |
-| [references/porting-problems.md](references/porting-problems.md) | Build or runtime error not yet diagnosed |
-| [references/complex-packages.md](references/complex-packages.md) | First build failure; host builds, vendored libs, wraps, API levels |
-| [references/qt-porting.md](references/qt-porting.md) | Qt/KDE package |
-| [references/gir.md](references/gir.md) | GIR/gobject-introspection package |
-| [references/electron-packages.md](references/electron-packages.md) | Electron/Chromium package |
+| Reference                                                                  | Read when                                                          |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [references/termux-paths.md](references/termux-paths.md)                   | Patching hardcoded paths; choosing `.patch` vs `.diff`             |
+| [references/arch-termux-reference.md](references/arch-termux-reference.md) | Starting any new port; PKGBUILD → build.sh translation             |
+| [references/build-variables.md](references/build-variables.md)             | Writing or editing any `build.sh`                                  |
+| [references/build-functions.md](references/build-functions.md)             | Need step functions or `termux_setup_*` helpers                    |
+| [references/patch-workflow.md](references/patch-workflow.md)               | Creating or updating any patch                                     |
+| [references/updating.md](references/updating.md)                           | Version bump, failed auto-update, revbump, fix without bump        |
+| [references/porting-problems.md](references/porting-problems.md)           | Build or runtime error not yet diagnosed                           |
+| [references/complex-packages.md](references/complex-packages.md)           | First build failure; host builds, vendored libs, wraps, API levels |
+| [references/qt-porting.md](references/qt-porting.md)                       | Qt/KDE package                                                     |
+| [references/gir.md](references/gir.md)                                     | GIR/gobject-introspection package                                  |
+| [references/electron-packages.md](references/electron-packages.md)         | Electron/Chromium package                                          |
 
 ## Flow A, Port a New Package
 
@@ -77,17 +77,17 @@ Fixed-order pipeline, each step feeds the next. Skipping ahead gives wrong deps,
 guessed flags, or patches that don't apply, each costing the user an hour-long
 rebuild.
 
-| Step | Name | Gate |
-| ---- | ---- | ---- |
-| 0 | Verify workspace | first |
-| 1 | Required reading | workspace confirmed |
-| 2 | Research package | Step 1 refs read this session |
-| 3 | Dependency graph | research done |
-| 4 | Write `build.sh` | dep graph shown; Qt/GIR/Electron ref read if it applies |
-| 5 | Scan source & patch | build.sh drafted; source is git repo; patch-workflow.md read this session |
-| 6 | Assemble package folder | build.sh + patches exist |
-| 7 | Hand off build | folder complete |
-| 8 | Build feedback loop | user reported a result |
+| Step | Name                    | Gate                                                                      |
+| ---- | ----------------------- | ------------------------------------------------------------------------- |
+| 0    | Verify workspace        | first                                                                     |
+| 1    | Required reading        | workspace confirmed                                                       |
+| 2    | Research package        | Step 1 refs read this session                                             |
+| 3    | Dependency graph        | research done                                                             |
+| 4    | Write `build.sh`        | dep graph shown; Qt/GIR/Electron ref read if it applies                   |
+| 5    | Scan source & patch     | build.sh drafted; source is git repo; patch-workflow.md read this session |
+| 6    | Assemble package folder | build.sh + patches exist                                                  |
+| 7    | Hand off build          | folder complete                                                           |
+| 8    | Build feedback loop     | user reported a result                                                    |
 
 ### Step 0, Verify Workspace
 
@@ -150,11 +150,11 @@ In order:
    shows what breaks on Android.
 4. **Detect type, read the matching ref, mandatory, gates Step 4:**
 
-   | If package… | Read before build.sh |
-   | ----------- | -------------------- |
-   | uses Qt/KDE/KF5/KF6 (any Qt app) | [references/qt-porting.md](references/qt-porting.md) |
+   | If package…                                                                                                               | Read before build.sh                                                                     |
+   | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+   | uses Qt/KDE/KF5/KF6 (any Qt app)                                                                                          | [references/qt-porting.md](references/qt-porting.md)                                     |
    | uses GIR, `gnome.generate_gir()`, `gobject-introspection` in makedepends, or `.gir`/`.typelib` installs (common in GNOME) | [references/gir.md](references/gir.md), GIR can't cross-compile; needs manual user steps |
-   | Electron/Chromium | [references/electron-packages.md](references/electron-packages.md) |
+   | Electron/Chromium                                                                                                         | [references/electron-packages.md](references/electron-packages.md)                       |
 
 ### Step 3, Dependency Graph
 

@@ -15,11 +15,11 @@ excluded, it 403s the bot), everything else falls back to Repology.
 
 Per-package tunables in `build.sh`:
 
-| Variable | Values | Use |
-| -------- | ------ | --- |
-| `TERMUX_PKG_UPDATE_METHOD` | `github`, `gitlab`, `repology` | override the detected method |
-| `TERMUX_PKG_UPDATE_TAG_TYPE` | `latest-release-tag`, `latest-regex`, `newest-tag` | how to pick the newest tag |
-| `TERMUX_PKG_UPDATE_VERSION_REGEXP` | regex | filter which tags count, e.g. ignore prereleases |
+| Variable                           | Values                                             | Use                                              |
+| ---------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
+| `TERMUX_PKG_UPDATE_METHOD`         | `github`, `gitlab`, `repology`                     | override the detected method                     |
+| `TERMUX_PKG_UPDATE_TAG_TYPE`       | `latest-release-tag`, `latest-regex`, `newest-tag` | how to pick the newest tag                       |
+| `TERMUX_PKG_UPDATE_VERSION_REGEXP` | regex                                              | filter which tags count, e.g. ignore prereleases |
 
 `scripts/bin/check-auto-update <pkg>` tests whether a package can auto-update;
 `--enable` writes the needed variables into `build.sh` for you. Do not trust it

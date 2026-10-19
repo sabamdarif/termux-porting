@@ -49,22 +49,22 @@ Debian/Ubuntu `debian/`.
 
 ## PKGBUILD → `build.sh` Field Mapping
 
-| PKGBUILD                          | Termux                                                | Notes                                                  |
-| --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
-| `url`                             | `TERMUX_PKG_HOMEPAGE`                                 | copy                                                   |
-| `pkgdesc`                         | `TERMUX_PKG_DESCRIPTION`                              | copy                                                   |
+| PKGBUILD                          | Termux                                                | Notes                                                                           |
+| --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `url`                             | `TERMUX_PKG_HOMEPAGE`                                 | copy                                                                            |
+| `pkgdesc`                         | `TERMUX_PKG_DESCRIPTION`                              | copy                                                                            |
 | `license`                         | `TERMUX_PKG_LICENSE`                                  | SPDX id; `TERMUX_PKG_LICENSE_FILE` auto-detects `LICENSE`, never set it to that |
-| `pkgver`                          | `TERMUX_PKG_VERSION`                                  | copy                                                   |
-| `pkgrel`                          | `TERMUX_PKG_REVISION`                                 | only if > 1                                            |
-| `source=()`                       | `TERMUX_PKG_SRCURL`                                   | adapt URL; prefer release tarball over git (see below) |
-| `sha256sums=()`                   | `TERMUX_PKG_SHA256`                                   | placeholder if no archive                              |
-| `depends=()`                      | `TERMUX_PKG_DEPENDS`                                  | map names                                              |
-| `makedepends=()`                  | `TERMUX_PKG_BUILD_DEPENDS`                            | map names; split GIR deps                              |
-| `optdepends=()`                   | `TERMUX_PKG_RECOMMENDS`                               | non-critical extras                                    |
-| `-D` flags in `build()`           | `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`                     | drop doc/test; add Android disables                    |
-| `.patch` in `prepare()`           | patch files in package dir                            | reuse/adapt                                            |
-| `git submodule` in `prepare()`    | `termux_step_post_get_source` + `git+https://` srcurl |                                                        |
-| `conflicts`/`replaces`/`provides` | `TERMUX_PKG_CONFLICTS`/`_REPLACES`/`_PROVIDES`        | copy                                                   |
+| `pkgver`                          | `TERMUX_PKG_VERSION`                                  | copy                                                                            |
+| `pkgrel`                          | `TERMUX_PKG_REVISION`                                 | only if > 1                                                                     |
+| `source=()`                       | `TERMUX_PKG_SRCURL`                                   | adapt URL; prefer release tarball over git (see below)                          |
+| `sha256sums=()`                   | `TERMUX_PKG_SHA256`                                   | placeholder if no archive                                                       |
+| `depends=()`                      | `TERMUX_PKG_DEPENDS`                                  | map names                                                                       |
+| `makedepends=()`                  | `TERMUX_PKG_BUILD_DEPENDS`                            | map names; split GIR deps                                                       |
+| `optdepends=()`                   | `TERMUX_PKG_RECOMMENDS`                               | non-critical extras                                                             |
+| `-D` flags in `build()`           | `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`                     | drop doc/test; add Android disables                                             |
+| `.patch` in `prepare()`           | patch files in package dir                            | reuse/adapt                                                                     |
+| `git submodule` in `prepare()`    | `termux_step_post_get_source` + `git+https://` srcurl |                                                                                 |
+| `conflicts`/`replaces`/`provides` | `TERMUX_PKG_CONFLICTS`/`_REPLACES`/`_PROVIDES`        | copy                                                                            |
 
 ## Package Name Mapping
 

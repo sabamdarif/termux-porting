@@ -8,12 +8,12 @@ common porting breakage, and many fail only at runtime.
 
 From `scripts/properties.sh` in termux-packages:
 
-| Variable | Value |
-| -------- | ----- |
-| `TERMUX_PREFIX` | `/data/data/com.termux/files/usr` |
-| `TERMUX_HOME` | `/data/data/com.termux/files/home` |
-| `TERMUX_BASE_DIR` (rootfs) | `/data/data/com.termux/files` |
-| `TERMUX_CACHE_DIR` | `/data/data/com.termux/cache` |
+| Variable                   | Value                              |
+| -------------------------- | ---------------------------------- |
+| `TERMUX_PREFIX`            | `/data/data/com.termux/files/usr`  |
+| `TERMUX_HOME`              | `/data/data/com.termux/files/home` |
+| `TERMUX_BASE_DIR` (rootfs) | `/data/data/com.termux/files`      |
+| `TERMUX_CACHE_DIR`         | `/data/data/com.termux/cache`      |
 
 Forks of the Termux app replace `com.termux` with their own package name. Never
 hardcode the absolute paths above in a patch; use the placeholders below so the
@@ -21,35 +21,35 @@ patch works on forks too.
 
 ## Linux to Termux mapping
 
-| Linux | Termux |
-| ----- | ------ |
-| `/usr` | `@TERMUX_PREFIX@` |
-| `/etc` | `@TERMUX_PREFIX@/etc` |
-| `/var` | `@TERMUX_PREFIX@/var` |
-| `/tmp` | `@TERMUX_PREFIX@/tmp` |
-| `/home` | `@TERMUX_HOME@` |
-| `/bin`, `/usr/bin` | `@TERMUX_PREFIX@/bin` |
-| `/lib`, `/lib64` | `@TERMUX_PREFIX@/lib` (no lib64) |
-| `/opt` | `@TERMUX_PREFIX@/opt` |
+| Linux              | Termux                           |
+| ------------------ | -------------------------------- |
+| `/usr`             | `@TERMUX_PREFIX@`                |
+| `/etc`             | `@TERMUX_PREFIX@/etc`            |
+| `/var`             | `@TERMUX_PREFIX@/var`            |
+| `/tmp`             | `@TERMUX_PREFIX@/tmp`            |
+| `/home`            | `@TERMUX_HOME@`                  |
+| `/bin`, `/usr/bin` | `@TERMUX_PREFIX@/bin`            |
+| `/lib`, `/lib64`   | `@TERMUX_PREFIX@/lib` (no lib64) |
+| `/opt`             | `@TERMUX_PREFIX@/opt`            |
 
 ## Placeholders in `*.patch` files
 
 `termux_step_patch_package.sh` runs every `*.patch` file in the package folder
 through `sed` before applying it with `patch -p1`. Placeholders it substitutes:
 
-| Placeholder | Becomes |
-| ----------- | ------- |
-| `@TERMUX_PREFIX@` | `$TERMUX_PREFIX` |
-| `@TERMUX_HOME@` | `$TERMUX_HOME` |
-| `@TERMUX_BASE_DIR@` | `$TERMUX_BASE_DIR` |
-| `@TERMUX_CACHE_DIR@` | `$TERMUX_CACHE_DIR` |
-| `@TERMUX_APP_PACKAGE@` | `com.termux` (or the fork's package name) |
-| `@TERMUX_PREFIX_CLASSICAL@` | the Bionic prefix when building a glibc package |
-| `@TERMUX_ENV__S_TERMUX@` | `TERMUX__` env scope prefix |
-| `@TERMUX_ENV__S_TERMUX_APP@` | `TERMUX_APP__` |
-| `@TERMUX_ENV__S_TERMUX_API_APP@` | `TERMUX_API_APP__` |
-| `@TERMUX_ENV__S_TERMUX_ROOTFS@` | `TERMUX_ROOTFS__` |
-| `@TERMUX_ENV__S_TERMUX_EXEC@` | `TERMUX_EXEC__` |
+| Placeholder                      | Becomes                                         |
+| -------------------------------- | ----------------------------------------------- |
+| `@TERMUX_PREFIX@`                | `$TERMUX_PREFIX`                                |
+| `@TERMUX_HOME@`                  | `$TERMUX_HOME`                                  |
+| `@TERMUX_BASE_DIR@`              | `$TERMUX_BASE_DIR`                              |
+| `@TERMUX_CACHE_DIR@`             | `$TERMUX_CACHE_DIR`                             |
+| `@TERMUX_APP_PACKAGE@`           | `com.termux` (or the fork's package name)       |
+| `@TERMUX_PREFIX_CLASSICAL@`      | the Bionic prefix when building a glibc package |
+| `@TERMUX_ENV__S_TERMUX@`         | `TERMUX__` env scope prefix                     |
+| `@TERMUX_ENV__S_TERMUX_APP@`     | `TERMUX_APP__`                                  |
+| `@TERMUX_ENV__S_TERMUX_API_APP@` | `TERMUX_API_APP__`                              |
+| `@TERMUX_ENV__S_TERMUX_ROOTFS@`  | `TERMUX_ROOTFS__`                               |
+| `@TERMUX_ENV__S_TERMUX_EXEC@`    | `TERMUX_EXEC__`                                 |
 
 Patches apply in sorted order. Arch- and build-specific suffixes also apply:
 `*.patch32`, `*.patch64`, `*.patch.debug`, `*.patch.ondevice`. A patch that
