@@ -1,8 +1,8 @@
 ---
 name: termux-porting
 description: >
-  Porting or patch Linux apps to run under Termux on Android,
-  updaing a termux package failed update and update it to it's latest version,
+  Porting or patching Linux apps to run under Termux on Android,
+  updating a termux package that failed to build and updating it to its latest version,
   or fixing any existing issue in any package in termux-packages.
 ---
 

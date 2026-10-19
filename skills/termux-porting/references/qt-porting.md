@@ -25,8 +25,8 @@ Once verified, apply only what is actually needed:
 TERMUX_PKG_BUILD_DEPENDS="extra-cmake-modules, ..."
 
 # Only if CMakeLists.txt gates features on CMAKE_SYSTEM_NAME being "Linux":
-# Only if the package installs QML files (KDE_INSTALL_QMLDIR):
-# Only if the package installs Qt plugins (KDE_INSTALL_QTPLUGINDIR):
+# Only if the package installs QML files:
+# Only if the package installs Qt plugins:
 TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
 -DCMAKE_SYSTEM_NAME=Linux
 -DKDE_INSTALL_QMLDIR=lib/qt6/qml
@@ -51,8 +51,6 @@ Only set during cross-compilation (`TERMUX_ON_DEVICE_BUILD == false`).
 **For Qt5 / KF5 packages** replace `qt6` → `qt5` in the install dirs and use
 `-DKF5_HOST_TOOLING=$TERMUX_PREFIX/opt/kf5/cross/lib/cmake/` in the pre-configure step.
 
----
-
 ## Additional Build Depends by Feature
 
 | Feature                     | Add to `TERMUX_PKG_BUILD_DEPENDS` |
@@ -67,16 +65,12 @@ Only set during cross-compilation (`TERMUX_ON_DEVICE_BUILD == false`).
 - `extra-cmake-modules` — also a runtime dep for packages that install CMake config files
 - `kf6-*` framework libraries as needed
 
----
-
 ## Source URLs
 
 ```bash
 TERMUX_PKG_HOMEPAGE="https://invent.kde.org/..."  # or https://kde.org/
 TERMUX_PKG_SRCURL="https://download.kde.org/stable/..."  # or /unstable/
 ```
-
----
 
 ## Disabling Hardware/X11 Modules
 
@@ -93,8 +87,6 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
 
 Check each package for similar `BUILD_KCM_*` or `WITH_*` flags that reference X11/udev/hardware.
 
----
-
 ## GLib-based Packages
 
 For any package depending on GLib:
@@ -106,8 +98,6 @@ termux_step_pre_configure() {
     termux_setup_glib_cross_pkg_config_wrapper
 }
 ```
-
----
 
 ## Vala Packages
 

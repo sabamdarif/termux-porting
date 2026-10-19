@@ -8,8 +8,6 @@ The solution is to generate the `.xml` dump files on the **user's native Linux P
 then place them into the package folder so the builder can use them without running
 the scanner.
 
----
-
 ## When Does a Package Need GIR?
 
 A package needs GIR handling when any of these are true:
@@ -18,8 +16,6 @@ A package needs GIR handling when any of these are true:
 - The Arch PKGBUILD has `gobject-introspection` in `makedepends`
 - The package installs any `.gir` or `.typelib` file
 - Another package depends on this package's `.typelib` for runtime bindings
-
----
 
 ## build.sh Setup
 
@@ -43,8 +39,6 @@ termux_step_pre_configure() {
 
 `TERMUX_PKG_VERSIONED_GIR=false` means the XML files go in `<pkgname>/gir/`
 (not `<pkgname>/gir/<version>/`). This is the standard for new ports.
-
----
 
 ## Generating GIR XML — User-Guided Workflow
 
@@ -144,7 +138,6 @@ cp builddir/tmp-introspected*/Foo-1.0.xml \
 Replace `x11-packages` with `packages` or `root-packages` as appropriate.
 
 ### Step 5 — Wait for confirmation
-
 > "Let me know when you're done — say 'done' and I'll verify the files are in place."
 
 **When the user says done:** verify by checking the gir folder exists and contains
@@ -156,8 +149,6 @@ ls <path-to-termux-packages>/x11-packages/<pkgname>/gir/
 
 If the files are there, continue with the rest of the porting workflow.
 If not, ask the user what went wrong and help troubleshoot.
-
----
 
 ## Multiple GIR Files
 
@@ -175,8 +166,6 @@ find builddir -name 'tmp-introspected*' -type d | while read dir; do
     fi
 done
 ```
-
----
 
 ## Troubleshooting GIR
 

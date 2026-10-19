@@ -4,11 +4,7 @@ Termux packages Electron applications using a **shared Electron runtime** (`elec
 
 Rather than building a 6+ hour custom Chromium/Electron engine for every individual app, the application's JavaScript/TypeScript bundles and native Node addons are packaged and executed using the shared `electron<N>` binary.
 
----
-
-## Core Principles & Architecture
-
-### 1. Shared Runtime Ecosystem
+## Shared Electron Runtime
 
 Termux provides the following packages for each supported Electron major version (e.g. `42`):
 
@@ -17,7 +13,7 @@ Termux provides the following packages for each supported Electron major version
 - **`electron<N>-host-tools`**: Host tools and Node headers located at `$TERMUX_PREFIX/opt/electron<N>-host-tools/node_headers`.
 - **`termux_setup_electron`**: Built-in Termux build helper function that configures the build environment for cross-compiling Electron apps and native addons.
 
-### 2. Architecture Constraints
+## Architecture Constraints
 
 - **Exclude `i686`**: Chromium and Electron dropped 32-bit x86 on Linux. Always set:
   ```bash
@@ -27,8 +23,6 @@ Termux provides the following packages for each supported Electron major version
   ```bash
   TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true
   ```
-
----
 
 ## Anatomy of an Electron `build.sh`
 
@@ -62,8 +56,6 @@ TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true
 TERMUX_PKG_AUTO_UPDATE=true
 ```
 
----
-
 ## The `termux_setup_electron` Helper
 
 Call `termux_setup_electron` at the beginning of `termux_step_make()` (or `termux_step_pre_configure()`):
@@ -91,9 +83,7 @@ termux_setup_electron "$TERMUX_PKG_SRCDIR/package.json"
    - Configures `ELECTRON_OVERRIDE_DIST_PATH` pointing to an empty dummy executable so upstream scripts (e.g. `electron-builder` or postinstall hooks) do not attempt to download glibc x86_64 prebuilt Electron binaries.
 7. Logs the pinned version from `package.json` against the active Termux Electron version.
 
----
-
-## Common Porting Scenarios & Patterns
+## Common Porting Scenarios
 
 ### Scenario 1: Pure JavaScript / TypeScript Electron Apps
 
@@ -134,8 +124,6 @@ termux_step_make() {
 }
 ```
 
----
-
 ### Scenario 2: Electron Apps with `node-gyp` Native Addons
 
 When the app depends on native Node C/C++ modules (e.g. `node-keytar`, `sqlite3`, `better-sqlite3`, desktop integration libraries):
@@ -171,8 +159,6 @@ When the app depends on native Node C/C++ modules (e.g. `node-keytar`, `sqlite3`
   cp path/to/built.node "$_app_dir/static/dist/addon-${NPM_CONFIG_ARCH}.node"
   ```
 
----
-
 ### Scenario 3: Electron Apps with CMake / `cmake-js` Native Addons
 
 Some native modules use CMake or `cmake-js` instead of `node-gyp`.
@@ -206,8 +192,6 @@ Use Termux's built-in **`termux_step_configure_cmake`** helper inside a scoped s
 
 - **POSIX Threads (`-lpthread`)**: Android Bionic does not have `libpthread.so` (pthread is integrated directly into `libc.so`). If `FindPipeWire.cmake`, `FindPulseAudio.cmake`, or `CMakeLists.txt` links `pthread`, patch it out or guard with `if(NOT ANDROID)`.
 
----
-
 ### Scenario 4: Electron Apps with Standalone Helper Binaries
 
 Some applications spawn external standalone native binaries via `child_process.spawn()` (e.g., git credential trampolines, helper daemons):
@@ -223,8 +207,6 @@ Some applications spawn external standalone native binaries via `child_process.s
        --unpack "**/build/helper-bin"
    ```
 4. In `termux_step_make_install()`, ensure the unpacked binary retains executable permissions (`chmod 0755`).
-
----
 
 ### Scenario 5: Multi-Source Electron Applications
 
@@ -258,21 +240,16 @@ When an Electron application requires a companion library or internal module tha
    ```
 3. Compile both components during `termux_step_make()`.
 
----
-
 ## Critical Packaging Rules
 
-### 1. Mandatory `--unpack` for Native Files
+### Mandatory `--unpack` for Native Files
 
-> [!IMPORTANT]
-> **Always unpack `.node` and executable files!**
-> Android Bionic's dynamic linker (`dlopen()`) cannot load shared objects directly from inside a virtual ASAR filesystem. They must reside on disk.
-> Specifying `--unpack "**/*.node"` instructs `asar` to generate `app.asar.unpacked/`. Electron automatically redirects `require()` calls to this folder.
+**Always unpack `.node` and executable files!** Android Bionic's dynamic linker (`dlopen()`) cannot load shared objects directly from inside a virtual ASAR filesystem. They must reside on disk.
+Specifying `--unpack "**/*.node"` instructs `asar` to generate `app.asar.unpacked/`. Electron automatically redirects `require()` calls to this folder.
 
-### 2. Stage ASAR Packing from `/tmp`
+### Stage ASAR Packing from `/tmp`
 
-> [!TIP]
-> The `asar` glob matcher skips directory components starting with a dot (such as Termux's build path `~/.termux-build`). Always move the staging folder to `/tmp` before running `asar pack`:
+The `asar` glob matcher skips directory components starting with a dot (such as Termux's build path `~/.termux-build`). Always move the staging folder to `/tmp` before running `asar pack`:
 
 ```bash
 local _pack_dir
@@ -283,11 +260,9 @@ mv "$_pack_dir"/app.asar* "$TERMUX_PKG_TMPDIR/"
 rm -rf "$_pack_dir"
 ```
 
----
-
 ## Installation, Launcher Shim, and Debscripts
 
-### 1. File Placement in `termux_step_make_install()`
+### File Placement in `termux_step_make_install()`
 
 Install both `app.asar` and `app.asar.unpacked/` into `$TERMUX_PREFIX/opt/<pkg>/resources/`:
 
@@ -298,7 +273,7 @@ mkdir -p "$dest/resources"
 cp -r "$TERMUX_PKG_TMPDIR"/app.asar* "$dest/resources/"
 ```
 
-### 2. The Launcher Shim Script
+### The Launcher Shim Script
 
 Create a launcher script placed at `$TERMUX_PREFIX/bin/<pkg>`:
 
@@ -316,7 +291,7 @@ _Key environment variables:_
 - **`GDK_BACKEND="x11"`**: Forces GTK/Electron to use the X11 backend (compatible with Termux:X11 and Xwayland).
 - **`exec "@TERMUX_PREFIX@/bin/electron<N>" ... "$@"`**: Replaces the shell with the Electron process and passes user arguments through.
 
-### 3. Cleanup on Removal (`postrm`)
+### Cleanup on Removal (`postrm`)
 
 Implement `termux_step_create_debscripts()` to ensure the `/opt` folder is deleted when the package is uninstalled:
 
@@ -330,8 +305,6 @@ termux_step_create_debscripts() {
 	EOF
 }
 ```
-
----
 
 ## Complete Reference `build.sh`
 
