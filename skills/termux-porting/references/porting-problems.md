@@ -14,16 +14,16 @@
 | `execinfo.h` / `backtrace()`           | disable via flag or `#ifdef __BIONIC__`                |
 | `tmpnam()` hardcodes `/tmp`            | patch to `$TMPDIR`                                     |
 | `__environ` / `environ`                | `LDFLAGS+=" -landroid-support"`                        |
-| `no archive symbol table` for z        | wrong `libz` path, fix `-L` in toolchain              |
-| `pthread_cancel`                       | Bionic lacks it, stub or redesign                     |
+| `no archive symbol table` for z        | wrong `libz` path, fix `-L` in toolchain               |
+| `pthread_cancel`                       | Bionic lacks it, stub or redesign                      |
 | `pthread_setname_np` differs           | Bionic sig `(pthread_t, const char*)`, no return       |
-| `getpwuid`/`getgrgid` return NULL      | no `/etc/passwd`, patch callers for NULL              |
+| `getpwuid`/`getgrgid` return NULL      | no `/etc/passwd`, patch callers for NULL               |
 | `wordexp`/`wordfree`                   | `libandroid-wordexp` or rewrite with `glob`            |
 | `bindtextdomain()` → `EINVAL`          | wrap try/except or `#ifndef __ANDROID__`               |
 | `fts_open`/`fts_read`, `nftw`/`ftw`    | use `opendir`/`readdir`; or dep `libandroid-support`   |
 | `<err.h>` / `err()`, `errx()`          | dep `libandroid-support` or inline stubs               |
 | `syslog`                               | stub with `__android_log_print` or no-op               |
-| `memfd_create` (API < 30)              | raw `syscall()`, see below                            |
+| `memfd_create` (API < 30)              | raw `syscall()`, see below                             |
 
 `memfd_create` (in kernel but not libc before API 30), put before other includes in the caller:
 
@@ -123,10 +123,10 @@ Bionic `RTLD_*` differ from glibc, never hardcode numeric values (check Python `
 
 | Version | Restriction                                                                       |
 | ------- | --------------------------------------------------------------------------------- |
-| 8+      | Seccomp, some syscalls blocked (`Bad system call`)                               |
+| 8+      | Seccomp, some syscalls blocked (`Bad system call`)                                |
 | 8+      | `tcsetattr()` `TCSAFLUSH` blocked by SELinux → use `TCSANOW`                      |
 | 9+      | `setuid()`/`setgid()` blocked by Seccomp                                          |
-| 10+     | Execute-only memory, can't `mprotect` exec pages readable                        |
+| 10+     | Execute-only memory, can't `mprotect` exec pages readable                         |
 | all     | No `/proc/sys/kernel/*` writes; no `/dev/input` without root; no D-Bus system bus |
 
 ## `/proc` Restrictions (API 26+, tighter 28+)

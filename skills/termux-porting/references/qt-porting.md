@@ -10,9 +10,9 @@ on any `kf6-*` / `kf5-*` framework, read this file.
 **Do NOT blindly paste this boilerplate.** Before adding any of the three blocks below,
 check the package's source code to confirm each option is actually supported:
 
-| What to add                                 | What to verify first                                                                                                                                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `extra-cmake-modules` in `BUILD_DEPENDS`    | Search `CMakeLists.txt` for `find_package(ECM` or `include(ECMInstallIcons)` or any `ecm_*` macro call                                                 |
+| What to add                                 | What to verify first                                                                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extra-cmake-modules` in `BUILD_DEPENDS`    | Search `CMakeLists.txt` for `find_package(ECM` or `include(ECMInstallIcons)` or any `ecm_*` macro call                                                |
 | `-DCMAKE_SYSTEM_NAME=Linux`                 | Check `CMakeLists.txt` for `if(CMAKE_SYSTEM_NAME STREQUAL "Linux")` or `if(UNIX AND NOT APPLE)`, only add if the package gates features on this check |
 | `-DKDE_INSTALL_QMLDIR=lib/qt6/qml`          | Search for `install(... DESTINATION ${KDE_INSTALL_QMLDIR}` or `qt_install_qml_files`, only add if the package installs QML files                      |
 | `-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins` | Search for `install(... DESTINATION ${KDE_INSTALL_QTPLUGINDIR}`, only add if the package installs Qt plugins                                          |

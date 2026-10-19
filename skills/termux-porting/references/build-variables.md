@@ -42,10 +42,10 @@
 | 40    | `TERMUX_PKG_NO_STRIP`                      | no          | Disable binary stripping (default: false)                                                                                                                                                                                                                    |
 | 41    | `TERMUX_PKG_NO_SHEBANG_FIX`                | no          | Skip shebang fix (default: false)                                                                                                                                                                                                                            |
 | 44    | `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED` | no          | Cannot build on-device (default: false)                                                                                                                                                                                                                      |
-| - | `TERMUX_PKG_AUTO_UPDATE`                   | no          | Enable auto-update via repology/GitHub                                                                                                                                                                                                                       |
-| - | `TERMUX_PKG_PYTHON_RUNTIME_DEPS`           | no          | Comma-separated Python pip packages installed at runtime (e.g. `scour, pillow`). The build system auto-generates a postinst script that runs `pip install` for these. Use for Python apps that import pip-installable libraries not packaged as Termux debs. |
-| - | `TERMUX_PKG_PYTHON_COMMON_DEPS`            | no          | Python pip packages needed at both build and runtime                                                                                                                                                                                                         |
-| - | `TERMUX_PKG_PYTHON_BUILD_DEPS`             | no          | Python pip packages needed only at build time                                                                                                                                                                                                                |
+| -     | `TERMUX_PKG_AUTO_UPDATE`                   | no          | Enable auto-update via repology/GitHub                                                                                                                                                                                                                       |
+| -     | `TERMUX_PKG_PYTHON_RUNTIME_DEPS`           | no          | Comma-separated Python pip packages installed at runtime (e.g. `scour, pillow`). The build system auto-generates a postinst script that runs `pip install` for these. Use for Python apps that import pip-installable libraries not packaged as Termux debs. |
+| -     | `TERMUX_PKG_PYTHON_COMMON_DEPS`            | no          | Python pip packages needed at both build and runtime                                                                                                                                                                                                         |
+| -     | `TERMUX_PKG_PYTHON_BUILD_DEPS`             | no          | Python pip packages needed only at build time                                                                                                                                                                                                                |
 
 ## Environment/Config Variables
 
@@ -86,7 +86,7 @@ TERMUX_PKG_SHA256=(
 | `TERMUX_ARCH`               | Target CPU arch (default: `aarch64`)                            |
 | `TERMUX_ARCH_BITS`          | Target width `32` (arm, i686) or `64` (aarch64, x86_64)         |
 | `TERMUX_CONTINUE_BUILD`     | Skip extraction/configure, go straight to make                  |
-| `TERMUX_DEBUG_BUILD`        | Debug build, no strip, no optimization                         |
+| `TERMUX_DEBUG_BUILD`        | Debug build, no strip, no optimization                          |
 | `TERMUX_INSTALL_DEPS`       | Install deps from repos instead of building                     |
 | `TERMUX_QUIET_BUILD`        | Reduce `make` output                                            |
 | `TERMUX_SKIP_DEPCHECK`      | Skip dependency checks                                          |

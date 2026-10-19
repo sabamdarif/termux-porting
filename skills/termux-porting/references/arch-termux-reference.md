@@ -14,14 +14,14 @@ github.com/termux/termux-packages/tree/master/{packages,x11-packages,root-packag
 
 Read and reuse:
 
-| Read                              | For                                                       |
-| --------------------------------- | --------------------------------------------------------- |
-| `build.sh` header                 | deps, flags, version, source URL pattern                  |
-| `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` | which features were disabled                              |
-| `termux_step_pre_configure`       | cross pkg-config, GIR, sysroot tweaks                     |
-| `termux_step_post_get_source`     | submodules, version/SHA fixups                            |
+| Read                              | For                                                      |
+| --------------------------------- | -------------------------------------------------------- |
+| `build.sh` header                 | deps, flags, version, source URL pattern                 |
+| `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` | which features were disabled                             |
+| `termux_step_pre_configure`       | cross pkg-config, GIR, sysroot tweaks                    |
+| `termux_step_post_get_source`     | submodules, version/SHA fixups                           |
 | every `.patch`                    | your patch library, a fork/sibling needs almost the same |
-| `*.subpackage.sh`                 | how optional content is split                             |
+| `*.subpackage.sh`                 | how optional content is split                            |
 
 ## Step 1B, Check Arch (always, even if Termux port exists)
 

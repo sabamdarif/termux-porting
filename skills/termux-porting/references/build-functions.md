@@ -9,7 +9,7 @@ These can be defined in `build.sh` to customize behavior:
 | 9     | `termux_step_get_source`              | Download and extract source code                   |
 | 10    | `termux_step_post_get_source`         | Hook after source extraction                       |
 | 11.1  | `termux_step_host_build`              | Native host build (if `TERMUX_PKG_HOSTBUILD=true`) |
-| 16    | `termux_step_pre_configure`           | **Most common override**, runs before configure   |
+| 16    | `termux_step_pre_configure`           | **Most common override**, runs before configure    |
 | 18    | `termux_step_configure`               | Configure sources (cmake/meson/autotools)          |
 | 19    | `termux_step_post_configure`          | Hook after configure                               |
 | 20    | `termux_step_make`                    | Compile source code                                |
@@ -17,9 +17,9 @@ These can be defined in `build.sh` to customize behavior:
 | 22    | `termux_step_post_make_install`       | Hook after install                                 |
 | 27    | `termux_step_pre_massage`             | Hook before stripping/cleanup                      |
 | 29    | `termux_step_post_massage`            | Final hook before packaging                        |
-| - | `termux_step_create_debscripts`       | Create preinst/postinst/prerm/postrm scripts       |
-| - | `termux_step_install_license`         | Copy license to `share/doc/$TERMUX_PKG_NAME`       |
-| - | `termux_step_install_service_scripts` | Install termux-services scripts                    |
+| -     | `termux_step_create_debscripts`       | Create preinst/postinst/prerm/postrm scripts       |
+| -     | `termux_step_install_license`         | Copy license to `share/doc/$TERMUX_PKG_NAME`       |
+| -     | `termux_step_install_service_scripts` | Install termux-services scripts                    |
 
 **Most commonly used override:** `termux_step_pre_configure`, use it to:
 
@@ -39,28 +39,28 @@ These can be defined in `build.sh` to customize behavior:
 
 ### Build System Setup
 
-| Function                  | When to Use                                                                              |
-| ------------------------- | ---------------------------------------------------------------------------------------- |
-| `termux_setup_cmake`      | CMake (usually auto-detected)                                                            |
-| `termux_setup_meson`      | Meson (usually auto-detected)                                                            |
-| `termux_setup_ninja`      | Ninja                                                                                    |
-| `termux_setup_rust`       | Cargo/Rust                                                                               |
-| `termux_setup_golang`     | Go                                                                                       |
-| `termux_setup_nodejs`     | Node.js                                                                                  |
-| `termux_setup_python_pip` | pip                                                                                      |
-| `termux_setup_gn`         | GN build system                                                                          |
-| `termux_setup_xmake`      | XMake                                                                                    |
-| `termux_setup_cabal`      | Haskell Cabal                                                                            |
-| `termux_setup_ghc`        | Haskell cross-compiler                                                                   |
-| `termux_setup_dotnet`     | .NET cross-compiler                                                                      |
-| `termux_setup_flang`      | Fortran cross-compiler                                                                   |
-| `termux_setup_swift`      | Swift cross-compiler                                                                     |
-| `termux_setup_zig`        | Zig cross-compiler                                                                       |
-| `termux_setup_ldc`        | D cross-compiler                                                                         |
-| `termux_setup_crystal`    | Crystal                                                                                  |
+| Function                  | When to Use                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `termux_setup_cmake`      | CMake (usually auto-detected)                                                           |
+| `termux_setup_meson`      | Meson (usually auto-detected)                                                           |
+| `termux_setup_ninja`      | Ninja                                                                                   |
+| `termux_setup_rust`       | Cargo/Rust                                                                              |
+| `termux_setup_golang`     | Go                                                                                      |
+| `termux_setup_nodejs`     | Node.js                                                                                 |
+| `termux_setup_python_pip` | pip                                                                                     |
+| `termux_setup_gn`         | GN build system                                                                         |
+| `termux_setup_xmake`      | XMake                                                                                   |
+| `termux_setup_cabal`      | Haskell Cabal                                                                           |
+| `termux_setup_ghc`        | Haskell cross-compiler                                                                  |
+| `termux_setup_dotnet`     | .NET cross-compiler                                                                     |
+| `termux_setup_flang`      | Fortran cross-compiler                                                                  |
+| `termux_setup_swift`      | Swift cross-compiler                                                                    |
+| `termux_setup_zig`        | Zig cross-compiler                                                                      |
+| `termux_setup_ldc`        | D cross-compiler                                                                        |
+| `termux_setup_crystal`    | Crystal                                                                                 |
 | `termux_setup_bpc`        | Blueprint compiler (`blueprint-compiler`), for GNOME/GTK packages using `.blp` UI files |
-| `termux_setup_capnp`      | Cap'n Proto                                                                              |
-| `termux_setup_treesitter` | tree-sitter                                                                              |
+| `termux_setup_capnp`      | Cap'n Proto                                                                             |
+| `termux_setup_treesitter` | tree-sitter                                                                             |
 
 ### Cross-Compilation Helpers
 

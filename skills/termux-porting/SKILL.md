@@ -44,7 +44,7 @@ across long threads.
 | `/`                    | `$PREFIX` = `/data/data/com.termux/files/usr`       |
 | `/usr/bin`, `/usr/lib` | `$PREFIX/bin`, `$PREFIX/lib`                        |
 | `/home/user`           | `$TERMUX_HOME` = `/data/data/com.termux/files/home` |
-| glibc                  | Bionic, many GNU extensions missing                |
+| glibc                  | Bionic, many GNU extensions missing                 |
 
 **Patch every hardcoded path** in source:
 
@@ -128,11 +128,11 @@ In order:
    `Cargo.toml`, `setup.py`), verifies deps, reveals flags, shows what breaks on Android.
 4. **Detect type, read the matching ref, mandatory, gates Step 4:**
 
-   | If package…                                                                                                                | Read before build.sh                                                                      |
-   | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-   | uses Qt/KDE/KF5/KF6 (any Qt app)                                                                                           | [references/qt-porting.md](references/qt-porting.md)                                      |
+   | If package…                                                                                                               | Read before build.sh                                                                     |
+   | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+   | uses Qt/KDE/KF5/KF6 (any Qt app)                                                                                          | [references/qt-porting.md](references/qt-porting.md)                                     |
    | uses GIR, `gnome.generate_gir()`, `gobject-introspection` in makedepends, or `.gir`/`.typelib` installs (common in GNOME) | [references/gir.md](references/gir.md), GIR can't cross-compile; needs manual user steps |
-   | Electron/Chromium                                                                                                          | [references/electron-packages.md](references/electron-packages.md)                        |
+   | Electron/Chromium                                                                                                         | [references/electron-packages.md](references/electron-packages.md)                       |
 
 ### Step 3, Dependency Graph
 

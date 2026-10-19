@@ -131,8 +131,8 @@ with what's written here, this file wins, not your summary of your own past beha
   can understand and access. Don't reference anything that only exists on your system.
 - License: GPL-3 (top-level `LICENSE`). No per-file headers; the root license covers the
   content, and vendored skills keep their own licenses.
-- Indentation always follows `.editorconfig`; it doesn't exist yet, so create one before
-  adding a file that needs it.
+- Indentation always follows `.editorconfig`: 2 spaces for markdown, JSON, HTML, and CSS,
+  4 for bash and Python. Markdown keeps trailing spaces (hard line breaks).
 
 ## What Is Already Documented
 

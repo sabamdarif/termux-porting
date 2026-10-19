@@ -138,6 +138,7 @@ cp builddir/tmp-introspected*/Foo-1.0.xml \
 Replace `x11-packages` with `packages` or `root-packages` as appropriate.
 
 ### Step 5, Wait for confirmation
+
 > "Let me know when you're done, say 'done' and I'll verify the files are in place."
 
 **When the user says done:** verify by checking the gir folder exists and contains
