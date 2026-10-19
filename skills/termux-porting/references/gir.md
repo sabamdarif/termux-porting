@@ -2,7 +2,7 @@
 
 GIR cannot be cross-compiled directly inside the package-builder Docker container.
 The scanner (`g-ir-scanner`) needs to **run** the compiled code to introspect it,
-which means it must execute ARM binaries — impossible on the x86_64 build host.
+which means it must execute ARM binaries, impossible on the x86_64 build host.
 
 The solution is to generate the `.xml` dump files on the **user's native Linux PC**,
 then place them into the package folder so the builder can use them without running
@@ -40,12 +40,12 @@ termux_step_pre_configure() {
 `TERMUX_PKG_VERSIONED_GIR=false` means the XML files go in `<pkgname>/gir/`
 (not `<pkgname>/gir/<version>/`). This is the standard for new ports.
 
-## Generating GIR XML — User-Guided Workflow
+## Generating GIR XML, User-Guided Workflow
 
-The AI cannot generate these files — it requires building and running the package
+The AI cannot generate these files, it requires building and running the package
 natively on the user's Linux PC. Walk the user through every step.
 
-### Step 1 — Tell the user what to install
+### Step 1, Tell the user what to install
 
 Look at the package's `build.sh` to find all its dependencies. Translate those
 Termux package names to the user's system package names.
@@ -79,11 +79,11 @@ sudo dnf install \
   gobject-introspection-devel meson ninja-build
 ```
 
-Adjust the list based on what the specific package actually needs — read its
+Adjust the list based on what the specific package actually needs, read its
 `TERMUX_PKG_DEPENDS` and `TERMUX_PKG_BUILD_DEPENDS` and map each to the user's
 distro package names.
 
-### Step 2 — Tell the user to build with save-temps
+### Step 2, Tell the user to build with save-temps
 
 The user should already have the package source directory from Step 0 of the
 main workflow. Tell them:
@@ -109,7 +109,7 @@ cmake -B builddir -DCMAKE_BUILD_TYPE=Release
 cmake --build builddir
 ```
 
-### Step 3 — Tell the user to find and extract the XML
+### Step 3, Tell the user to find and extract the XML
 
 > "After the build finishes, look for temporary directories in the build folder:"
 
@@ -125,7 +125,7 @@ find builddir -name 'tmp-introspected*' -type d
 > Rename the `.xml` file to match the `.c` file name. For example if you see
 > `Foo-1.0.c` and some other `.xml` file, rename it to `Foo-1.0.xml`."
 
-### Step 4 — Tell the user to place the XML files
+### Step 4, Tell the user to place the XML files
 
 > "Now create the gir folder and copy the XML files there:"
 
@@ -137,8 +137,8 @@ cp builddir/tmp-introspected*/Foo-1.0.xml \
 
 Replace `x11-packages` with `packages` or `root-packages` as appropriate.
 
-### Step 5 — Wait for confirmation
-> "Let me know when you're done — say 'done' and I'll verify the files are in place."
+### Step 5, Wait for confirmation
+> "Let me know when you're done, say 'done' and I'll verify the files are in place."
 
 **When the user says done:** verify by checking the gir folder exists and contains
 the expected `.xml` files:
@@ -153,7 +153,7 @@ If not, ask the user what went wrong and help troubleshoot.
 ## Multiple GIR Files
 
 A package that exports several GObject namespaces will have multiple
-`tmp-introspected*` directories — one per namespace. The user must process each one:
+`tmp-introspected*` directories, one per namespace. The user must process each one:
 
 ```bash
 find builddir -name 'tmp-introspected*' -type d | while read dir; do
@@ -176,7 +176,7 @@ The scanner can't find the just-built `.so`. Make sure `ninja install` ran
 
 ### `ERROR: g-ir-scanner failed with status 1`
 
-Usually a missing dependency header. Check the full scanner log — it will say
+Usually a missing dependency header. Check the full scanner log, it will say
 which header or symbol is missing. Install the corresponding `-dev` package on
 the user's Linux PC.
 
@@ -199,7 +199,7 @@ ls <termux-packages>/x11-packages/<pkgname>/gir/
 # Should contain .xml files like Foo-1.0.xml
 ```
 
-### `TERMUX_PKG_VERSIONED_GIR` — when to set it true
+### `TERMUX_PKG_VERSIONED_GIR`, when to set it true
 
 Leave it `false` for new ports (XML files go in `<pkgname>/gir/`).
 Set to `true` only if the package already exists in Termux with versioned GIR

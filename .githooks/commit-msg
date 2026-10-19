@@ -1,0 +1,14 @@
+#!/bin/bash
+# Rejects commit messages whose body exceeds 5 lines (blank lines don't count).
+
+set -u
+
+MSG="$1"
+
+body=$(awk 'blank {print} /^$/ {blank=1}' "$MSG")
+lines=$(printf '%s\n' "$body" | sed '/^\s*$/d' | wc -l)
+
+if [ "$lines" -gt 5 ]; then
+    echo "commit blocked: body has $lines lines (max 5)." >&2
+    exit 1
+fi

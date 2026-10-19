@@ -1,10 +1,10 @@
 # Arch Linux ↔ Termux Reference
 
 Termux's package system is modelled on Arch. A PKGBUILD translates almost line-for-line
-into `build.sh`. Read it — and any existing Termux port of a related package — before
+into `build.sh`. Read it, and any existing Termux port of a related package, before
 writing anything. Every patch in a related port is a problem you skip.
 
-## Step 1A — Check Termux First (if a related package exists)
+## Step 1A, Check Termux First (if a related package exists)
 
 User says "based on X" / "X is in Termux" → look up X first. Check all three:
 
@@ -20,10 +20,10 @@ Read and reuse:
 | `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` | which features were disabled                              |
 | `termux_step_pre_configure`       | cross pkg-config, GIR, sysroot tweaks                     |
 | `termux_step_post_get_source`     | submodules, version/SHA fixups                            |
-| every `.patch`                    | your patch library — a fork/sibling needs almost the same |
+| every `.patch`                    | your patch library, a fork/sibling needs almost the same |
 | `*.subpackage.sh`                 | how optional content is split                             |
 
-## Step 1B — Check Arch (always, even if Termux port exists)
+## Step 1B, Check Arch (always, even if Termux port exists)
 
 | Source           | URL                                                        |
 | ---------------- | ---------------------------------------------------------- |
@@ -31,9 +31,9 @@ Read and reuse:
 | AUR              | `aur.archlinux.org/packages/<pkg>/`                        |
 | Source + patches | `gitlab.archlinux.org/archlinux/packaging/packages/<pkg>/` |
 
-**Don't fetch Arch pages with a web-fetch tool** — Arch's sites run a bot-check that blocks
+**Don't fetch Arch pages with a web-fetch tool**, Arch's sites run a bot-check that blocks
 AI tools, so the fetch returns a challenge page, not the PKGBUILD. Download with curl/wget
-into the workspace root instead (next to the source folder — keeping it on disk means free
+into the workspace root instead (next to the source folder, keeping it on disk means free
 re-reads in every later step):
 
 ```bash
@@ -44,7 +44,7 @@ curl -fLo PKGBUILD-<pkg> "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?
 ```
 
 Then read the downloaded file. Download any `.patch` Arch ships the same way (same raw-URL
-pattern — may already fix what you were about to). Not in Arch → try AUR → fall back to
+pattern, may already fix what you were about to). Not in Arch → try AUR → fall back to
 Debian/Ubuntu `debian/`.
 
 ## PKGBUILD → `build.sh` Field Mapping
@@ -68,7 +68,7 @@ Debian/Ubuntu `debian/`.
 
 ## Package Name Mapping
 
-Don't guess Termux names — the folder name IS the name. For each dep:
+Don't guess Termux names, the folder name IS the name. For each dep:
 
 ```bash
 ls termux-packages/{packages,x11-packages,disabled-packages}/ | grep -i <arch-name>
@@ -79,7 +79,7 @@ Try variations (`glib2`→`glib`). Then verify the folder has a `build.sh`.
 Result → action:
 
 - **In active folder with `build.sh`** → use folder name. Done.
-- **Folder empty / no `build.sh`, or not found anywhere** → port it first (Steps 0–8), then continue.
+- **Folder empty / no `build.sh`, or not found anywhere** → port it first (Steps 0-8), then continue.
 - **In `disabled-packages/`** → move to active folder (`x11-packages/` if X11/Wayland/GTK/Qt,
   `root-packages/` if root, else `packages/`), have the user build it, fix failures first, then use it.
 
@@ -137,7 +137,7 @@ termux_step_post_get_source() {
 }
 ```
 
-## Worked Example — `gedit`
+## Worked Example, `gedit`
 
 PKGBUILD (simplified):
 
@@ -188,9 +188,9 @@ else → `packages/`.
 
 ## Checklist Before `build.sh`
 
-- [ ] Download (curl/wget, not web-fetch — bot-check) + read Arch PKGBUILD (or AUR) + every patch in its GitLab source
+- [ ] Download (curl/wget, not web-fetch, bot-check) + read Arch PKGBUILD (or AUR) + every patch in its GitLab source
 - [ ] Read related Termux port's `build.sh` + every `.patch`
 - [ ] Look up every dep in `{packages,x11-packages,disabled-packages}/`; port missing/disabled first
 - [ ] Disable: docs, tests, systemd, udev, polkit
-- [ ] GIR needed? → `references/gir.md` — Qt/KDE? → `references/qt-porting.md`
+- [ ] GIR needed? → `references/gir.md`, Qt/KDE? → `references/qt-porting.md`
 - [ ] Subdir chosen

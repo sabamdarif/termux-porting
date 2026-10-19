@@ -42,10 +42,10 @@
 | 40    | `TERMUX_PKG_NO_STRIP`                      | no          | Disable binary stripping (default: false)                                                                                                                                                                                                                    |
 | 41    | `TERMUX_PKG_NO_SHEBANG_FIX`                | no          | Skip shebang fix (default: false)                                                                                                                                                                                                                            |
 | 44    | `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED` | no          | Cannot build on-device (default: false)                                                                                                                                                                                                                      |
-| —     | `TERMUX_PKG_AUTO_UPDATE`                   | no          | Enable auto-update via repology/GitHub                                                                                                                                                                                                                       |
-| —     | `TERMUX_PKG_PYTHON_RUNTIME_DEPS`           | no          | Comma-separated Python pip packages installed at runtime (e.g. `scour, pillow`). The build system auto-generates a postinst script that runs `pip install` for these. Use for Python apps that import pip-installable libraries not packaged as Termux debs. |
-| —     | `TERMUX_PKG_PYTHON_COMMON_DEPS`            | no          | Python pip packages needed at both build and runtime                                                                                                                                                                                                         |
-| —     | `TERMUX_PKG_PYTHON_BUILD_DEPS`             | no          | Python pip packages needed only at build time                                                                                                                                                                                                                |
+| - | `TERMUX_PKG_AUTO_UPDATE`                   | no          | Enable auto-update via repology/GitHub                                                                                                                                                                                                                       |
+| - | `TERMUX_PKG_PYTHON_RUNTIME_DEPS`           | no          | Comma-separated Python pip packages installed at runtime (e.g. `scour, pillow`). The build system auto-generates a postinst script that runs `pip install` for these. Use for Python apps that import pip-installable libraries not packaged as Termux debs. |
+| - | `TERMUX_PKG_PYTHON_COMMON_DEPS`            | no          | Python pip packages needed at both build and runtime                                                                                                                                                                                                         |
+| - | `TERMUX_PKG_PYTHON_BUILD_DEPS`             | no          | Python pip packages needed only at build time                                                                                                                                                                                                                |
 
 ## Environment/Config Variables
 
@@ -53,7 +53,7 @@
 
 When a package needs to download two or more source archives, use Bash arrays for
 `TERMUX_PKG_VERSION`, `TERMUX_PKG_SRCURL`, and `TERMUX_PKG_SHA256`. Indices must
-line up across all three arrays — index `[0]` is the primary source, `[1]` is the
+line up across all three arrays, index `[0]` is the primary source, `[1]` is the
 second, and so on.
 
 ```bash
@@ -86,15 +86,15 @@ TERMUX_PKG_SHA256=(
 | `TERMUX_ARCH`               | Target CPU arch (default: `aarch64`)                            |
 | `TERMUX_ARCH_BITS`          | Target width `32` (arm, i686) or `64` (aarch64, x86_64)         |
 | `TERMUX_CONTINUE_BUILD`     | Skip extraction/configure, go straight to make                  |
-| `TERMUX_DEBUG_BUILD`        | Debug build — no strip, no optimization                         |
+| `TERMUX_DEBUG_BUILD`        | Debug build, no strip, no optimization                         |
 | `TERMUX_INSTALL_DEPS`       | Install deps from repos instead of building                     |
 | `TERMUX_QUIET_BUILD`        | Reduce `make` output                                            |
 | `TERMUX_SKIP_DEPCHECK`      | Skip dependency checks                                          |
 | `TERMUX_OUTPUT_DIR`         | Output dir for `.deb`/`.pkg.tar.xz` files                       |
 
-## Architecture Conditionals — Prefer `TERMUX_ARCH_BITS`
+## Architecture Conditionals, Prefer `TERMUX_ARCH_BITS`
 
-When a `build.sh` branch depends only on 32- vs 64-bit — not the exact CPU — test
+When a `build.sh` branch depends only on 32- vs 64-bit, not the exact CPU, test
 `TERMUX_ARCH_BITS`, not a list of arches. The four arches collapse to two widths
 (`arm`/`i686` → `32`, `aarch64`/`x86_64` → `64`), and the width is what such logic
 actually cares about.
@@ -116,7 +116,7 @@ if [[ "$TERMUX_ARCH_BITS" == "64" ]]; then …
 ```
 
 Keep testing `TERMUX_ARCH` directly only when the exact CPU matters (ARM NEON
-`-mfpu`, x86 SIMD, per-arch URLs/patches, `TERMUX_PKG_EXCLUDED_ARCHES`) — there
+`-mfpu`, x86 SIMD, per-arch URLs/patches, `TERMUX_PKG_EXCLUDED_ARCHES`), there
 `arm` and `i686` need different handling despite sharing a width.
 
 ## App Config Variables (`properties.sh`)

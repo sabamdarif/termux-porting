@@ -22,7 +22,7 @@ git submodule update --init -- third_party/foo
 ## Host Builds (`TERMUX_PKG_HOSTBUILD`)
 
 For tools that must run on the x86_64 host during build (code/proto generators, header gen).
-**First check if a `*-cross-tools`/`*-cross` package already exists** — many do
+**First check if a `*-cross-tools`/`*-cross` package already exists**, many do
 (`wayland-scanner`; `gdbus-codegen`/`glib-genmarshal`/`glib-compile-schemas` via `glib-cross`;
 `kconfig_compiler_kf6` via `kf6-kconfig-cross-tools`).
 
@@ -44,7 +44,7 @@ When host tools/libs aren't in the builder image, download Ubuntu `.deb`s into a
 ```bash
 TERMUX_PKG_HOSTBUILD=true
 
-# Shared env — call from BOTH host_build and pre_configure to avoid drift.
+# Shared env, call from BOTH host_build and pre_configure to avoid drift.
 _load_ubuntu_packages() {
     export HOSTBUILD_ROOTFS="${TERMUX_PKG_HOSTBUILD_DIR}/ubuntu_packages"
     export LD_LIBRARY_PATH="${HOSTBUILD_ROOTFS}/usr/lib/x86_64-linux-gnu:${HOSTBUILD_ROOTFS}/usr/lib"
@@ -83,12 +83,12 @@ termux_step_pre_configure() {
 Rules: clear NDK vars before host build (else tools compile for ARM); if you call
 `termux_setup_meson/cmake` inside host build, do it after clearing; fix `.pc`/symlinks after
 extract; Ubuntu names must match Noble/24.04 (check packages.ubuntu.com or `apt-cache show`);
-list transitive deps explicitly — add whatever `ldd`/linker errors report. Working example:
+list transitive deps explicitly, add whatever `ldd`/linker errors report. Working example:
 `x11-packages/awesome/`.
 
 ## Vendored / Bundled Libraries
 
-**A — use system lib (preferred):**
+**A, use system lib (preferred):**
 
 ```bash
 # CMake:      -DUSE_SYSTEM_ZLIB=ON -DUSE_BUNDLED_LIBFOO=OFF
@@ -96,13 +96,13 @@ list transitive deps explicitly — add whatever `ldd`/linker errors report. Wor
 # Autotools:  --with-system-zlib --without-bundled-libfoo
 ```
 
-**B — delete vendored copy** (no disable option):
+**B, delete vendored copy** (no disable option):
 
 ```bash
 termux_step_post_get_source() { rm -rf third_party/zlib; }
 ```
 
-**C — keep it** only if heavily patched/divergent; then it needs its own Bionic fixes.
+**C, keep it** only if heavily patched/divergent; then it needs its own Bionic fixes.
 
 ## Autotools
 
@@ -178,15 +178,15 @@ Needs native headers → add the `-dev` build dep; GLib packages get `PKG_CONFIG
 
 ## Meson Wrap Dependencies
 
-`subprojects/` downloads at configure time — fails (no internet post-source).
-**A — disable wrap, use system lib:**
+`subprojects/` downloads at configure time, fails (no internet post-source).
+**A, disable wrap, use system lib:**
 
 ```bash
 TERMUX_PKG_EXTRA_CONFIGURE_ARGS="--wrap-mode=nodownload -Dfoo=system"
 TERMUX_PKG_DEPENDS+=" libfoo"
 ```
 
-**B — pre-download the wrap source:**
+**B, pre-download the wrap source:**
 
 ```bash
 TERMUX_PKG_SRCURL=( "https://.../bar/v1.0.tar.gz" "https://.../baz/v2.0.tar.gz" )
@@ -239,7 +239,7 @@ done
 Escalate in order:
 
 1. Copy the fix from an existing Termux port using the same problem library.
-2. Search upstream issues for "android"/"termux"/"NDK" — backport landed fixes.
+2. Search upstream issues for "android"/"termux"/"NDK", backport landed fixes.
 3. Isolate the failing `.c`/`.cpp`; wrap non-Bionic bits in `#ifdef __ANDROID__`.
 4. Stub the missing POSIX function (many live in `libandroid-support`).
 5. Disable the feature (udev/D-Bus/logind/kernel iface), not the package.
