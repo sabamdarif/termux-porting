@@ -14,6 +14,9 @@
 4. **Stuck?** Check [complex-packages.md](complex-packages.md) and
    [porting-problems.md](porting-problems.md), or grep the `termux-packages/` folder for a
    keyword from the issue, another package likely hit it already.
+5. **Path patches:** the Linux to Termux path mapping, the `@TERMUX_PREFIX@`
+   placeholder list, and when a fix needs a `.diff` instead of a `.patch` are in
+   [termux-paths.md](termux-paths.md).
 
 ## The Fix Loop
 

@@ -53,7 +53,7 @@ Debian/Ubuntu `debian/`.
 | --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
 | `url`                             | `TERMUX_PKG_HOMEPAGE`                                 | copy                                                   |
 | `pkgdesc`                         | `TERMUX_PKG_DESCRIPTION`                              | copy                                                   |
-| `license`                         | `TERMUX_PKG_LICENSE`                                  | SPDX id                                                |
+| `license`                         | `TERMUX_PKG_LICENSE`                                  | SPDX id; `TERMUX_PKG_LICENSE_FILE` auto-detects `LICENSE`, never set it to that |
 | `pkgver`                          | `TERMUX_PKG_VERSION`                                  | copy                                                   |
 | `pkgrel`                          | `TERMUX_PKG_REVISION`                                 | only if > 1                                            |
 | `source=()`                       | `TERMUX_PKG_SRCURL`                                   | adapt URL; prefer release tarball over git (see below) |
