@@ -295,6 +295,22 @@ The `@TERMUX_PREFIX@` placeholder substitution for shim files shipped in the
 package folder works as in any patch; see
 [termux-paths.md](termux-paths.md).
 
+### The `.desktop` File
+
+Never write a `.desktop` file with a heredoc in `build.sh`. Use the one upstream
+ships. If it has placeholder variables, substitute them with `sed` and install
+it, the way `x11-packages/code-oss/build.sh` does:
+
+```bash
+sed -i "s|@@NAME@@|<pkg>|g
+	s|@@EXEC@@|$TERMUX_PREFIX/bin/<pkg>|g
+	s|@@ICON@@|<pkg>|g" resources/linux/app.desktop
+install -Dm600 resources/linux/app.desktop $TERMUX_PREFIX/share/applications/<pkg>.desktop
+```
+
+If upstream hardcodes `/usr` paths instead of placeholders, fix them in a patch
+(per [patch-workflow.md](patch-workflow.md)) or with `sed` the same way.
+
 ### Cleanup on Removal (`postrm`)
 
 Delete the `/opt` folder on uninstall via `termux_step_create_debscripts()`
@@ -382,17 +398,10 @@ termux_step_make_install() {
 	install -Dm644 build/icon.svg \
 		"$TERMUX_PREFIX/share/icons/hicolor/scalable/apps/myapp.svg"
 
-	cat > "$TERMUX_PREFIX/share/applications/myapp.desktop" <<-DESKTOP
-	[Desktop Entry]
-	Name=My App
-	GenericName=Application
-	Comment=$TERMUX_PKG_DESCRIPTION
-	Exec=$TERMUX_PREFIX/bin/myapp %U
-	Icon=myapp
-	Type=Application
-	Categories=Utility;
-	StartupWMClass=myapp
-	DESKTOP
+	# Install the upstream .desktop file (see "The .desktop File" above)
+	sed -i "s|^Exec=.*|Exec=$TERMUX_PREFIX/bin/myapp %U|" resources/linux/myapp.desktop
+	install -Dm600 resources/linux/myapp.desktop \
+		"$TERMUX_PREFIX/share/applications/myapp.desktop"
 }
 
 termux_step_create_debscripts() {
