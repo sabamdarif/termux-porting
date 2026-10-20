@@ -61,6 +61,7 @@ These can be defined in `build.sh` to customize behavior:
 | `termux_setup_bpc`        | Blueprint compiler (`blueprint-compiler`), for GNOME/GTK packages using `.blp` UI files |
 | `termux_setup_capnp`      | Cap'n Proto                                                                             |
 | `termux_setup_treesitter` | tree-sitter                                                                             |
+| `termux_setup_electron`   | Electron apps; details in [electron-packages.md](electron-packages.md)                  |
 
 ### Cross-Compilation Helpers
 

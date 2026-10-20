@@ -170,6 +170,10 @@ skills-lock.json                  ← provenance + sha256 of each vendored SKILL
   the pipeline text.
 - References are read by the porting agent mid-pipeline; keep them token-lean (the
   pipeline deliberately points at one file per problem class instead of inlining).
+- Chain references instead of duplicating. When a reference uses a variable or
+  function documented in `build-variables.md` or `build-functions.md`, link the
+  exact section (`[build-functions.md](build-functions.md)`, Build System Setup)
+  rather than re-explaining it, and never restate defaults in two files.
 - `scripts/savepatch` converts a git commit in upstream source into a numbered
   `.patch` file in `patches/` of that repo; its UX, not just its behavior, is documented
   in `patch-workflow.md`, so changes to output naming need both updated.
