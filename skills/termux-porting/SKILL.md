@@ -188,9 +188,10 @@ TERMUX_PKG_DEPENDS=""
 
 - `TERMUX_PKG_HOMEPAGE`: the project website if it has one, else the git repo URL.
 - `TERMUX_PKG_LICENSE`: SPDX id of the source license. Never set
-  `TERMUX_PKG_LICENSE_FILE="LICENSE"`, auto-detection already finds it (see
-  build-variables.md).
+  `TERMUX_PKG_LICENSE_FILE` to standard files like `LICENSE` or `LICENSE.md`,
+  auto-detection already finds them (see build-variables.md).
 - `TERMUX_PKG_MAINTAINER`: always `@termux` unless the user says otherwise.
+- `TERMUX_PKG_SRCURL`: quote the URL (`TERMUX_PKG_SRCURL="..."`).
 - Defaults and the full variable list: build-variables.md. Step functions and
   build-system setup helpers (`termux_setup_cmake`, `termux_setup_rust`, …):
   build-functions.md.

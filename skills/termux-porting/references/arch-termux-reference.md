@@ -53,10 +53,10 @@ Debian/Ubuntu `debian/`.
 | --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `url`                             | `TERMUX_PKG_HOMEPAGE`                                 | copy                                                                            |
 | `pkgdesc`                         | `TERMUX_PKG_DESCRIPTION`                              | copy                                                                            |
-| `license`                         | `TERMUX_PKG_LICENSE`                                  | SPDX id; `TERMUX_PKG_LICENSE_FILE` auto-detects `LICENSE`, never set it to that |
+| `license`                         | `TERMUX_PKG_LICENSE`                                  | SPDX id; `TERMUX_PKG_LICENSE_FILE` auto-detects `LICENSE` and `LICENSE.md`, never set it to standard names |
 | `pkgver`                          | `TERMUX_PKG_VERSION`                                  | copy                                                                            |
 | `pkgrel`                          | `TERMUX_PKG_REVISION`                                 | only if > 1                                                                     |
-| `source=()`                       | `TERMUX_PKG_SRCURL`                                   | adapt URL; prefer release tarball over git (see below)                          |
+| `source=()`                       | `TERMUX_PKG_SRCURL`                                   | adapt URL; quote the URL; prefer release tarball over git (see below)          |
 | `sha256sums=()`                   | `TERMUX_PKG_SHA256`                                   | placeholder if no archive                                                       |
 | `depends=()`                      | `TERMUX_PKG_DEPENDS`                                  | map names                                                                       |
 | `makedepends=()`                  | `TERMUX_PKG_BUILD_DEPENDS`                            | map names; split GIR deps                                                       |
@@ -125,7 +125,7 @@ TERMUX_PKG_SHA256="Please Run sha256sum <archive>.tar.gz and paste the value her
 ```
 
 Tarballs = stable SHA256, no history fetch. Fall back to git only if no tarball exists or
-submodules aren't bundled.
+submodules aren't bundled. Always quote `TERMUX_PKG_SRCURL`.
 
 Submodules (`prepare()` runs `git submodule update`):
 
