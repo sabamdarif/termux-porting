@@ -197,6 +197,8 @@ TERMUX_PKG_DEPENDS=""
   build-functions.md.
 - `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` only from flags seen in Step 2.3, never guess.
 - `TERMUX_PKG_AUTO_UPDATE=true` when releases are detectable (see updating.md).
+- Never set `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true` unless the build
+  modifies or removes files not owned by the package (see build-variables.md).
 
 ### Step 5, Scan Source & Patch
 

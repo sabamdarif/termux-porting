@@ -32,10 +32,11 @@ For each supported major version Termux ships:
 
 - Chromium and Electron dropped 32-bit x86 on Linux. Always set
   `TERMUX_PKG_EXCLUDED_ARCHES="i686"`.
-- Electron and native Node builds run only in the Docker cross-compilation
-  environment. Always set `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true`.
+- Do not set `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true`. Maintainers reserve
+  that flag strictly for builds that modify or remove files not owned by the
+  package, which corrupts on-device installations.
 
-Both variables with their defaults are in
+`TERMUX_PKG_EXCLUDED_ARCHES` and its default are in
 [build-variables.md](build-variables.md).
 
 ## Anatomy of an Electron `build.sh`
@@ -58,7 +59,6 @@ TERMUX_PKG_BUILD_DEPENDS="electron<N>-headers, pkg-config"
 
 TERMUX_PKG_BUILD_IN_SRC=true
 TERMUX_PKG_EXCLUDED_ARCHES="i686"
-TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true
 TERMUX_PKG_AUTO_UPDATE=true
 ```
 
@@ -341,7 +341,6 @@ TERMUX_PKG_DEPENDS="electron<N>, glib, libx11, xdg-utils"
 TERMUX_PKG_BUILD_DEPENDS="electron<N>-headers, pkg-config"
 TERMUX_PKG_BUILD_IN_SRC=true
 TERMUX_PKG_EXCLUDED_ARCHES="i686"
-TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true
 TERMUX_PKG_AUTO_UPDATE=true
 
 termux_step_make() {
