@@ -15,16 +15,23 @@ Use [Flow B](#flow-b-update-or-fix-a-package) for an existing package.
 These are the working rules for this skill. Follow them after build failures,
 side questions and chat summaries too.
 
+**Leave changes uncommitted by default.** A request to fix, update or port
+a package gives no permission to commit or push. Leave the user's staging
+area alone. If asked to commit, [amend the package's original PR commit](references/pr-checklist.md#git-permissions)
+by default. Create a separate commit only when the user explicitly asks
+for one. Push only when the user explicitly asks to push.
+
 1. Track the steps in order. Mark one step as current. Read each required
    reference in this session before you use it. If you lose track, read it
    again. If you skipped a step, tell the user and return to that step.
 2. **Only the user runs builds.** Never run `./build-package.sh` or
    `./scripts/run-docker.sh`. Give the user the command and wait for the result.
 3. **Keep explanations out of source code.** Change only what the fix
-   needs. If the reason is unclear, put it in the source commit body.
+   needs. If the reason is unclear, put it in the patch description.
    Never write or edit a patch by hand. Edit package recipes in `termux-packages/`.
-4. **Use only this skill's [scripts/savepatch](scripts/savepatch).** For every
-   new or updated patch, run it by absolute path from the source repo.
+4. **Use only this skill's [scripts/savepatch](scripts/savepatch).** Use
+   [worktree mode](references/patch-workflow.md#generate-and-copy-the-patch)
+   to make patches without committing. Run it by absolute path from the source repo.
    Resolve the path relative to this `SKILL.md`. Never search `PATH` or run
    a system copy. If the bundled script is missing, report the missing path
    and stop patch generation.

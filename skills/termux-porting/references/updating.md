@@ -76,8 +76,10 @@ Leave CI on for build and package changes. Do not automatically add
 `[no ci]` to updater fixes. It can hide errors. [Example failure](https://github.com/termux/termux-packages/pull/33686#issuecomment-7214242485)
 
 For metadata that can wait until the next build, such as a maintainer
-name change, leave the revision alone. To skip the build, put `%ci:no-build` on its own line in
-the last non-merge commit message. This applies to the whole change. It also
+name change, leave the revision alone. To skip the build, suggest
+`%ci:no-build` on its own line in the last non-merge commit message.
+Follow [Git permissions](pr-checklist.md#git-permissions) before changing
+any commit. This tag applies to the whole change. It also
 skips the automatic update dry run, so leave it out if that check is needed.
 [Accepted change](https://github.com/termux/termux-packages/pull/34083#pullrequestreview-6314320654),
 [metadata example](https://github.com/termux/termux-packages/pull/32812#pullrequestreview-5594903377)

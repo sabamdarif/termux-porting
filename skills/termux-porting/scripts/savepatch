@@ -1,20 +1,34 @@
 #!/bin/sh
 
-if [ "$#" -ne 1 ]; then
+usage() {
   printf 'Usage: "%s" COMMIT_HASH\n' "$0"
-  printf 'Example: "%s" HEAD\n' "$0"
+  printf '       "%s" --worktree SUBJECT [BODY]\n' "$0"
   exit 1
-fi
+}
+
+[ "$#" -gt 0 ] || usage
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
   echo "Error: Not in a git repository"
   exit 1
 fi
 
-commit=$(git rev-parse --verify --end-of-options "$1^{commit}" 2>/dev/null) || {
-  printf "Error: Commit '%s' not found\n" "$1"
-  exit 1
-}
+if [ "$1" = "--worktree" ]; then
+  [ "$#" -ge 2 ] && [ "$#" -le 3 ] && [ -n "$2" ] || usage
+  subject=$2
+  body=${3-}
+  # No revision means git diff compares the working files with the index.
+  set --
+else
+  [ "$#" -eq 1 ] || usage
+  commit=$(git rev-parse --verify --end-of-options "$1^{commit}" 2>/dev/null) || {
+    printf "Error: Commit '%s' not found\n" "$1"
+    exit 1
+  }
+  subject=$(git log -1 --no-show-signature --format=%s "$commit") || exit 1
+  body=$(git log -1 --no-show-signature --format=%b "$commit") || exit 1
+  set -- "${commit}^!"
+fi
 
 mkdir -p patches || exit 1
 
@@ -31,8 +45,6 @@ done
 
 next_num=$((highest_num + 1))
 
-subject=$(git log -1 --no-show-signature --format=%s "$commit") || exit 1
-body=$(git log -1 --no-show-signature --format=%b "$commit") || exit 1
 subject=$(printf '%s' "$subject" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/-*$//')
 num_prefix=$(printf "%04d" "$next_num")
 patch_filename="patches/${num_prefix}-${subject}.patch"
@@ -40,7 +52,7 @@ patch_filename="patches/${num_prefix}-${subject}.patch"
 diff_file=$(mktemp patches/.savepatch.XXXXXXXX) || exit 1
 trap 'rm -f "$diff_file"' EXIT
 git diff --no-color --no-ext-diff --no-textconv --no-renames --no-relative \
-  --src-prefix=a/ --dst-prefix=b/ "${commit}^!" -- >"$diff_file" || exit 1
+  --src-prefix=a/ --dst-prefix=b/ "$@" -- >"$diff_file" || exit 1
 
 write_patch() {
   if [ -n "$body" ]; then

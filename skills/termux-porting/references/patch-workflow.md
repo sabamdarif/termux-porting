@@ -1,36 +1,32 @@
 # Create and update patches
 
 Use this workflow for every source fix, including fixes during updates.
-Keep one source commit and one patch per problem. One fix can touch several
-files. Keep unrelated fixes separate so a future update can drop just one.
+Make one patch per problem. One fix can touch several files. Follow
+[Git permissions](pr-checklist.md#git-permissions) in both the source
+repo and the package fork. Generating a patch needs no commit or push.
 
 ## Prepare the source repo
 
-Work in the source directory for the exact upstream release. For a fresh
-archive, start a local history before you edit anything. Keep all upstream
-files, including any files already in `patches/`.
+Work in the source directory for the exact upstream release. If it is
+a fresh archive outside any repo, run `git init` there. Leave it without
+an initial commit. For an existing repo, check `git status --short` and
+keep the user's changes separate.
+
+Before editing, save the original files for this fix in a temporary Git
+index. This records their current contents without changing the user's
+staging area. Run the commands from the source root. Replace
+`src/Makefile` with all existing files you plan to change or delete.
 
 ```sh
-git init
-git add -A
-git commit -m orig
+tmp=$(mktemp -d) || exit 1
+GIT_INDEX_FILE="$tmp/index" git add -- src/Makefile
 ```
 
-For an existing Git repo, keep its history and check the release with
-`git log -1`. Check `git status --short` for unrelated edits.
-
-`savepatch` writes to `patches/` in the current directory. Run it at the
-source root. If upstream uses that directory, run it from a separate
-ignored directory inside the repo and adjust the copy path. For example,
-use `.local-patches/` as the working directory and ignore `/.local-patches/`.
-
-For a source tree without an upstream `patches/` directory, keep generated
-files out of commits with this local rule.
-
-```sh
-git check-ignore -q patches/0001-example.patch ||
-  printf '/patches/\n' >> "$(git rev-parse --git-path info/exclude)"
-```
+Keep the same temporary index path for the next step. If your shell
+changes, use the actual path again. For a new file, use
+`GIT_INDEX_FILE="$tmp/index" git add -N -- path/to/new-file` after
+creating it. Start a fresh temporary index for each fix, including when
+two fixes touch the same file.
 
 ## Write one fix
 
@@ -48,10 +44,9 @@ message. Read the code that uses it. Check similar Termux packages and
 - Use [Termux placeholders](termux-paths.md#placeholders-in-patch-files) for
   paths. Do not hardcode `com.termux`.
   [Path review](https://github.com/termux/termux-packages/pull/31636#discussion_r4000899020)
-- Use a short commit subject. Leave the body empty if the fix is clear.
-  If the reason is hard to see, explain what fails and why the fix works
-  in the commit body. For a backport, include the upstream URL and author
-  credit there.
+- Use a short subject for the patch filename. Leave the description empty
+  if the fix is clear. Otherwise explain what fails and why the fix works.
+  For a backport, include the upstream URL and author credit.
   [Backport example](https://github.com/termux/termux-packages/pull/31682#discussion_r4019730297)
 
 ## Generate and copy the patch
@@ -62,21 +57,25 @@ your working directory. Never use `$PWD` to locate the skill, look up
 `savepatch` on `PATH`, or run it by name. If the [bundled script](../scripts/savepatch)
 cannot run, report its path and the error. Do not fall back to another copy.
 
-Review the staged lines. Remove any explanation you
-added to the code. The second `-m` sets the optional body. Omit it for a
-self-explanatory fix.
+After editing, review the diff against the temporary index. Pass a subject
+and an optional description to `--worktree`. Keep `GIT_INDEX_FILE` on
+each command so other edits stay out of the patch.
 
 ```sh
-git add src/Makefile
-git diff --cached
-git commit -m "Fix glob on Bionic" -m "Bionic lacks glob(), so link libandroid-glob."
-"/path/to/termux-porting/scripts/savepatch" HEAD
+GIT_INDEX_FILE="$tmp/index" git diff
+GIT_INDEX_FILE="$tmp/index" "/path/to/termux-porting/scripts/savepatch" \
+  --worktree "Fix glob on Bionic" "Bionic lacks glob(), so link libandroid-glob."
 ```
 
-The script takes one commit. It creates `patches/` if needed and uses the
-next number after the highest `NNNN-*.patch` there. The subject goes in
-the filename only. With an empty output directory, the example produces
-`patches/0001-fix-glob-on-bionic.patch`.
+If the fix is already committed in the source repo, you can pass its
+commit hash instead of `--worktree` and the text. The script reads the
+subject and body from that commit. Never commit just to generate a patch.
+
+The script writes to `patches/` in the current directory. If upstream
+uses that directory, run the script from a separate directory inside the
+source repo and adjust the copy path. It uses the next number after the
+highest `NNNN-*.patch` there. With an empty output directory, the example
+produces `patches/0001-fix-glob-on-bionic.patch`.
 
 Read the file before copying it. With no body, it starts at `--- a/...`
 for an existing file. With a body, it looks like this.
@@ -93,17 +92,19 @@ Bionic lacks glob(), so link libandroid-glob.
 
 Use a plain unified diff. Do not use `git format-patch`. Leave out email
 headers, file statistics, `diff --git` and `index` lines, and the Git version
-footer. If any added line only explains the fix, amend the source commit
-and regenerate the patch. Never strip lines from a generated patch.
+footer. If an added line only explains the fix, remove it from the source
+and regenerate the patch against the same temporary index. Never strip
+lines from a generated patch.
 
 If a change cannot be saved as a plain text diff, handle it in the
 recipe. For example, set executable permissions during installation.
 
-Create the package directory if needed. Copy the patch there and keep
-the original and the source commit.
+Create the package directory if needed. Copy the patch there. Once you
+have verified it, remove only the temporary index you created for this fix.
 
 ```sh
 cp patches/0001-fix-glob-on-bionic.patch ../termux-packages/packages/foo/
+rm "${tmp:?}/index" && rmdir "$tmp"
 ```
 
 Termux applies ordinary patches in filename order with `patch -p1`.
@@ -121,20 +122,14 @@ For files that appear later in the build, follow the
 
 ## Replace an existing patch
 
-Fix the original source commit. If you only have patch files, recreate
-the commits on the matching release. Apply and commit each patch in order.
-Do not add a patch that undoes an earlier one.
-
-1. For the latest local fix, stage the corrected files and use
-   `git commit --amend`. For an earlier local fix, use `git rebase -i` on
-   its parent, mark the commit for editing, amend it and continue the rebase.
-2. If upstream changed, replay the fixes on the new release. For a local
-   branch of fix commits, use `git rebase --onto NEW_BASE OLD_BASE` with
-   the actual release commits. Drop fixes already present upstream.
-3. Use the [same absolute path](#generate-and-copy-the-patch) for each changed
-   commit in order. Replace `HEAD` with its commit hash. The script assigns a new number.
-   Rename the output to keep the intended order. Replace the old copy in
-   the package directory and remove any stale copy with a different name.
-4. Verify that the complete series applies in order to clean source. Account
-   for [placeholder replacement](termux-paths.md) and any manual steps.
-   Check that only the intended files changed.
+1. Start with a clean copy of the target release. Apply the earlier patches
+   in order. Drop fixes already present upstream.
+2. [Save the original files](#prepare-the-source-repo) before applying the
+   patch you want to replace. Apply the old fix where it still fits, then
+   correct the source. Keep placeholders intact when preparing the patch.
+3. [Generate the replacement](#generate-and-copy-the-patch) against that
+   temporary index. Keep the old patch's position in the series. Replace
+   the old file instead of adding another patch to undo it.
+4. Verify the full series on a clean copy. Account for
+   [placeholder replacement](termux-paths.md) and any manual steps.
+   Leave the package changes uncommitted unless the user asks to commit.

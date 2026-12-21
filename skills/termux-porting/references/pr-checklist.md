@@ -119,12 +119,34 @@ cases. Never claim a test passed based on a planned command.
 
 [Testing request](https://github.com/termux/termux-packages/pull/34279#issuecomment-7761650376)
 
-## Prepare the commits
+## Git permissions
 
-- Keep unrelated changes out. In the package fork, aim for one commit per
-  new package, dependencies first. Combine work-in-progress fixes for that
-  package. Keep the separate source commits used by
-  [savepatch](patch-workflow.md). [Two-package review](https://github.com/termux/termux-packages/pull/33204#pullrequestreview-5807690727)
+Keep one commit per package in the PR, with dependencies first.
+[Two-package review](https://github.com/termux/termux-packages/pull/33204#pullrequestreview-5807690727)
+
+- **Fix only.** Leave edits uncommitted and unstaged. Preserve anything
+  the user already staged. This includes fixes after failed builds and
+  review comments. Report what changed and what still needs testing.
+- **Commit requested.** Check the current branch, the PR's base and the
+  history for the package. Find the commit that introduced or updated
+  this package in this PR. If it is `HEAD`, use `git commit --amend` with
+  only the requested changes. Keep the message unless it needs updating.
+- **Earlier or missing commit.** Never amend another package, the base
+  branch or an unrelated commit. If the target is earlier in the branch,
+  ask before rebasing unless the user already authorized that rewrite.
+  If there is no clear target, leave the edits uncommitted and ask which
+  commit to amend or whether to create a new one.
+- **New commit requested.** Only create a new commit when the user
+  explicitly requests one. Do not create a follow-up or fixup commit
+  just because the current commit is hard to amend.
+- **Push requested.** Permission to commit does not include permission to
+  push. A push request alone covers only existing commits. Never force-push
+  without explicit permission to rewrite the remote branch.
+
+## Commit messages
+
+Apply these rules when drafting a message or making an authorized commit.
+
 - Use the [recommended commit format](https://github.com/termux/termux-packages/blob/master/CONTRIBUTING.md#commit-guidelines).
   Use `main`, `x11` or `root` for the repository. Examples include
   `addpkg(main/foo): command-line image viewer`, `bump(x11/foo): 2.1`
@@ -147,11 +169,12 @@ cases. Never claim a test passed based on a planned command.
   `Co-authored-by: Name <email>`. Use their real attribution details.
   A minor suggestion alone does not require co-authorship.
   [Reviewer clarification](https://github.com/termux/termux-packages/pull/34467#issuecomment-7914627903)
-- Check that the branch is up to date with `master`. If it is behind and
-  builds use stale dependencies, rebase and check the new result.
-  [Rebase request](https://github.com/termux/termux-packages/pull/34135#issuecomment-7760582776)
 
 ## Describe the change
+
+If the branch uses stale dependencies, tell the user a rebase may be needed.
+Follow [Git permissions](#git-permissions) before rewriting history.
+[Rebase request](https://github.com/termux/termux-packages/pull/34135#issuecomment-7760582776)
 
 Explain what changed, why, and how the user tested it. Link the related issue
 and any fixes taken from upstream. Mention disabled features and known limits.
