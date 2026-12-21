@@ -1,8 +1,8 @@
 #!/bin/sh
 
 if [ "$#" -ne 1 ]; then
-  echo "Usage: savepatch COMMIT_HASH"
-  echo "Example: savepatch 43184d474a753ede9c2ccecb1396e24604bd613e"
+  printf 'Usage: "%s" COMMIT_HASH\n' "$0"
+  printf 'Example: "%s" HEAD\n' "$0"
   exit 1
 fi
 
@@ -31,20 +31,40 @@ done
 
 next_num=$((highest_num + 1))
 
-subject=$(git log -1 --pretty=format:%s "$commit") || exit 1
+subject=$(git log -1 --no-show-signature --format=%s "$commit") || exit 1
+body=$(git log -1 --no-show-signature --format=%b "$commit") || exit 1
 subject=$(printf '%s' "$subject" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/-*$//')
 num_prefix=$(printf "%04d" "$next_num")
 patch_filename="patches/${num_prefix}-${subject}.patch"
 
+diff_file=$(mktemp patches/.savepatch.XXXXXXXX) || exit 1
+trap 'rm -f "$diff_file"' EXIT
+git diff --no-color --no-ext-diff --no-textconv --no-renames --no-relative \
+  --src-prefix=a/ --dst-prefix=b/ "${commit}^!" -- >"$diff_file" || exit 1
+
+write_patch() {
+  if [ -n "$body" ]; then
+    printf '%s\n\n' "$body" || return 1
+  fi
+
+  # Fail if removing Git headers would lose a file or permission change.
+  awk '
+    /^diff --git / { files++; header = 1; next }
+    header && /^(old|new) mode / { exit 1 }
+    header && /^new file mode 100755$/ { exit 1 }
+    header && / (120000|160000)$/ { exit 1 }
+    header && /^--- / { diffs++; header = 0 }
+    !header { print }
+    END { if (!files || files != diffs) exit 1 }
+  ' "$diff_file"
+}
+
 set -C
 exec 3>"$patch_filename" || exit 1
-if ! {
-  git log -1 --pretty=%B "$commit" &&
-    printf '\n' &&
-    git diff "${commit}^!"
-} >&3; then
+if ! write_patch >&3; then
   exec 3>&-
   rm -f "$patch_filename"
+  echo "Error: Could not write a plain text diff for every changed file." >&2
   exit 1
 fi
 exec 3>&-

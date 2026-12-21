@@ -38,7 +38,9 @@ Find the cause first. Search the source for the failing symbol, path or
 message. Read the code that uses it. Check similar Termux packages and
 [common problems](porting-problems.md) if the cause is unclear.
 
-- Change only the lines needed for the fix. Avoid unrelated formatting.
+- Change only the lines needed for the fix. Leave unrelated formatting
+  and existing comments alone. Do not add comments above, beside or below
+  the change to explain it.
 - Keep Linux behavior working. Use `__ANDROID__` for Android differences and
   `__BIONIC__` for Bionic differences where needed. Disable an unsupported
   feature only after checking what depends on it. Replace a whole component
@@ -46,36 +48,56 @@ message. Read the code that uses it. Check similar Termux packages and
 - Use [Termux placeholders](termux-paths.md#placeholders-in-patch-files) for
   paths. Do not hardcode `com.termux`.
   [Path review](https://github.com/termux/termux-packages/pull/31636#discussion_r4000899020)
-- Put the reason for the change in the commit message. Do not add explanation
-  comments inside the changed code. If you adapted an upstream fix, include
-  its URL and credit the author in the message.
+- Use a short commit subject. Leave the body empty if the fix is clear.
+  If the reason is hard to see, explain what fails and why the fix works
+  in the commit body. For a backport, include the upstream URL and author
+  credit there.
   [Backport example](https://github.com/termux/termux-packages/pull/31682#discussion_r4019730297)
 
 ## Generate and copy the patch
 
-Use the bundled [savepatch](../scripts/savepatch) script. If it is not
-on your `PATH`, call it by its absolute path or install it once from the
-skill directory.
+Replace `/path/to/termux-porting` below with the absolute directory that
+contains the [SKILL.md](../SKILL.md) you loaded. Keep the source repo as
+your working directory. Never use `$PWD` to locate the skill, look up
+`savepatch` on `PATH`, or run it by name. If the [bundled script](../scripts/savepatch)
+cannot run, report its path and the error. Do not fall back to another copy.
+
+Review the staged lines. Remove any explanation you
+added to the code. The second `-m` sets the optional body. Omit it for a
+self-explanatory fix.
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-install -m 755 scripts/savepatch "$HOME/.local/bin/savepatch"
-```
-
-In the source repo, replace the example names and paths with the real ones.
-
-```sh
-git add src/file.c
+git add src/Makefile
 git diff --cached
-git commit -m "Fix glob on Bionic" -m "Use libandroid-glob where libc lacks glob()."
-savepatch HEAD
+git commit -m "Fix glob on Bionic" -m "Bionic lacks glob(), so link libandroid-glob."
+"/path/to/termux-porting/scripts/savepatch" HEAD
 ```
 
 The script takes one commit. It creates `patches/` if needed and uses the
-next number after the highest `NNNN-*.patch` there. It uses the commit subject
-for the filename. It writes the full commit message above the Git diff.
-Check the path it prints. With an empty output directory, this example gives
+next number after the highest `NNNN-*.patch` there. The subject goes in
+the filename only. With an empty output directory, the example produces
 `patches/0001-fix-glob-on-bionic.patch`.
+
+Read the file before copying it. With no body, it starts at `--- a/...`
+for an existing file. With a body, it looks like this.
+
+```diff
+Bionic lacks glob(), so link libandroid-glob.
+
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -1 +1 @@
+-LDLIBS = -lm
++LDLIBS = -lm -landroid-glob
+```
+
+Use a plain unified diff. Do not use `git format-patch`. Leave out email
+headers, file statistics, `diff --git` and `index` lines, and the Git version
+footer. If any added line only explains the fix, amend the source commit
+and regenerate the patch. Never strip lines from a generated patch.
+
+If a change cannot be saved as a plain text diff, handle it in the
+recipe. For example, set executable permissions during installation.
 
 Create the package directory if needed. Copy the patch there and keep
 the original and the source commit.
@@ -109,7 +131,8 @@ Do not add a patch that undoes an earlier one.
 2. If upstream changed, replay the fixes on the new release. For a local
    branch of fix commits, use `git rebase --onto NEW_BASE OLD_BASE` with
    the actual release commits. Drop fixes already present upstream.
-3. Run `savepatch` on each changed commit in order. It assigns a new number.
+3. Use the [same absolute path](#generate-and-copy-the-patch) for each changed
+   commit in order. Replace `HEAD` with its commit hash. The script assigns a new number.
    Rename the output to keep the intended order. Replace the old copy in
    the package directory and remove any stale copy with a different name.
 4. Verify that the complete series applies in order to clean source. Account

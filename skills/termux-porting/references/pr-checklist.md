@@ -66,6 +66,10 @@ that match the user's checkout.
 
 ## Lint the recipe
 
+Review the [generated patches](patch-workflow.md#generate-and-copy-the-patch).
+Check that added source lines are needed for the fix and any explanation
+appears above the diff.
+
 Run these checks from the fork after assembling the package. Replace
 `packages/foo` with the real path.
 

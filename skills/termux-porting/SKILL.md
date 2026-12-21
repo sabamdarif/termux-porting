@@ -20,15 +20,20 @@ side questions and chat summaries too.
    again. If you skipped a step, tell the user and return to that step.
 2. **Only the user runs builds.** Never run `./build-package.sh` or
    `./scripts/run-docker.sh`. Give the user the command and wait for the result.
-3. Edit upstream code in the source repo. Commit each fix there and use
-   [savepatch](references/patch-workflow.md) to generate the patch. Never
-   write or edit a patch by hand. Edit package recipes in `termux-packages/`.
-4. Calculate each archive checksum with `sha256sum`. Never guess a hash.
+3. **Keep explanations out of source code.** Change only what the fix
+   needs. If the reason is unclear, put it in the source commit body.
+   Never write or edit a patch by hand. Edit package recipes in `termux-packages/`.
+4. **Use only this skill's [scripts/savepatch](scripts/savepatch).** For every
+   new or updated patch, run it by absolute path from the source repo.
+   Resolve the path relative to this `SKILL.md`. Never search `PATH` or run
+   a system copy. If the bundled script is missing, report the missing path
+   and stop patch generation.
+5. Calculate each archive checksum with `sha256sum`. Never guess a hash.
    Follow the [checksum instructions](references/build-variables.md#the-sha-256-placeholder)
    for drafts and Git sources.
-5. Check the local Termux checkout first for dependencies and examples.
+6. Check the local Termux checkout first for dependencies and examples.
    Look online if the checkout lacks the information you need.
-6. Use the [PR checklist](references/pr-checklist.md) before calling a change
+7. Use the [PR checklist](references/pr-checklist.md) before calling a change
    ready. Report any missing test results or checks.
 
 ## References
