@@ -1,14 +1,26 @@
-#!/bin/bash
-# Rejects commit messages whose body exceeds 5 lines (blank lines don't count).
+#!/bin/sh
+# Checks staged changes and, if supplied, the commit message.
 
 set -u
 
-MSG="$1"
+staged_diff=$(git diff --cached --no-color --unified=0 --output-indicator-new='>') || exit 1
+dash_pattern=$(printf '^>.*(\342\200\223|\342\200\224)')
+violations=$(printf '%s\n' "$staged_diff" | LC_ALL=C grep -E "$dash_pattern") || {
+  [ "$?" -eq 1 ] || exit 1
+}
 
-body=$(awk 'blank {print} /^$/ {blank=1}' "$MSG")
-lines=$(printf '%s\n' "$body" | sed '/^\s*$/d' | wc -l)
+if [ -n "$violations" ]; then
+  printf 'commit blocked: em/en dash in added lines:\n%s\n' "$violations" >&2
+  exit 1
+fi
+
+if [ "$#" -eq 0 ]; then
+  exit 0
+fi
+
+lines=$(awk '/^$/ { body = 1 } body && /[^[:space:]]/ { count++ } END { print count + 0 }' "$1") || exit 1
 
 if [ "$lines" -gt 5 ]; then
-    echo "commit blocked: body has $lines lines (max 5)." >&2
-    exit 1
+  echo "commit blocked: body has $lines lines (max 5)." >&2
+  exit 1
 fi
