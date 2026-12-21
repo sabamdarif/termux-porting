@@ -1,29 +1,21 @@
-# Arch Linux ↔ Termux Reference
+# Arch Linux to Termux reference
 
-Termux's package system is modelled on Arch. A PKGBUILD translates almost line-for-line
-into `build.sh`. Read it, and any existing Termux port of a related package, before
-writing anything. Every patch in a related port is a problem you skip.
+## Compare related packages
 
-## Step 1A, Check Termux First (if a related package exists)
+Start with the local Termux recipes from [Step 2](../SKILL.md#step-2-check-how-the-package-builds).
+Use distribution recipes to find options and dependencies, then check them
+against the selected upstream release.
 
-User says "based on X" / "X is in Termux" → look up X first. Check all three:
+| Read                              | For                                                   |
+| --------------------------------- | ----------------------------------------------------- |
+| `build.sh` header                 | Dependencies, flags, version and source URL           |
+| `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` | Features disabled during configuration                |
+| `termux_step_pre_configure`       | Cross-compilation pkg-config, GIR and sysroot changes |
+| `termux_step_post_get_source`     | Submodules and fixes to versions or checksums         |
+| every `.patch`                    | Fixes that may apply to a fork or related package     |
+| `*.subpackage.sh`                 | How optional files are split into subpackages         |
 
-```
-github.com/termux/termux-packages/tree/master/{packages,x11-packages,root-packages}/<pkg>/
-```
-
-Read and reuse:
-
-| Read                              | For                                                      |
-| --------------------------------- | -------------------------------------------------------- |
-| `build.sh` header                 | deps, flags, version, source URL pattern                 |
-| `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` | which features were disabled                             |
-| `termux_step_pre_configure`       | cross pkg-config, GIR, sysroot tweaks                    |
-| `termux_step_post_get_source`     | submodules, version/SHA fixups                           |
-| every `.patch`                    | your patch library, a fork/sibling needs almost the same |
-| `*.subpackage.sh`                 | how optional content is split                            |
-
-## Step 1B, Check Arch (always, even if Termux port exists)
+## Find a distribution recipe
 
 | Source           | URL                                                        |
 | ---------------- | ---------------------------------------------------------- |
@@ -31,115 +23,104 @@ Read and reuse:
 | AUR              | `aur.archlinux.org/packages/<pkg>/`                        |
 | Source + patches | `gitlab.archlinux.org/archlinux/packaging/packages/<pkg>/` |
 
-**Don't fetch Arch pages with a web-fetch tool**, Arch's sites run a bot-check that blocks
-AI tools, so the fetch returns a challenge page, not the PKGBUILD. Download with curl/wget
-into the workspace root instead (next to the source folder, keeping it on disk means free
-re-reads in every later step):
+From the workspace root, replace `foo` with the Arch package name.
+Try the official recipe first. Use the AUR command only if needed.
 
-```bash
-# official repos (raw file from the packaging GitLab):
-curl -fLo PKGBUILD-<pkg> "https://gitlab.archlinux.org/archlinux/packaging/packages/<pkg>/-/raw/main/PKGBUILD"
-# AUR:
-curl -fLo PKGBUILD-<pkg> "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=<pkg>"
+```sh
+pkg=foo
+curl -fLo "PKGBUILD-$pkg" "https://gitlab.archlinux.org/archlinux/packaging/packages/$pkg/-/raw/main/PKGBUILD"
+# AUR fallback
+curl -fLo "PKGBUILD-$pkg" "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=$pkg"
 ```
 
-Then read the downloaded file. Download any `.patch` Arch ships the same way (same raw-URL
-pattern, may already fix what you were about to). Not in Arch → try AUR → fall back to
-Debian/Ubuntu `debian/`.
+Check that the file contains a recipe. Read it and any patches it uses.
+If neither source has a recipe, check the `debian/` directory in Debian
+or Ubuntu's source package.
 
-## PKGBUILD → `build.sh` Field Mapping
+## PKGBUILD fields in `build.sh`
 
-| PKGBUILD                          | Termux                                                | Notes                                                                           |
-| --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `url`                             | `TERMUX_PKG_HOMEPAGE`                                 | copy                                                                            |
-| `pkgdesc`                         | `TERMUX_PKG_DESCRIPTION`                              | copy                                                                            |
-| `license`                         | `TERMUX_PKG_LICENSE`                                  | SPDX id; `TERMUX_PKG_LICENSE_FILE` auto-detects `LICENSE` and `LICENSE.md`, never set it to standard names |
-| `pkgver`                          | `TERMUX_PKG_VERSION`                                  | copy                                                                            |
-| `pkgrel`                          | `TERMUX_PKG_REVISION`                                 | only if > 1                                                                     |
-| `source=()`                       | `TERMUX_PKG_SRCURL`                                   | adapt URL; quote the URL; prefer release tarball over git (see below)          |
-| `sha256sums=()`                   | `TERMUX_PKG_SHA256`                                   | placeholder if no archive                                                       |
-| `depends=()`                      | `TERMUX_PKG_DEPENDS`                                  | map names                                                                       |
-| `makedepends=()`                  | `TERMUX_PKG_BUILD_DEPENDS`                            | map names; split GIR deps                                                       |
-| `optdepends=()`                   | `TERMUX_PKG_RECOMMENDS`                               | non-critical extras                                                             |
-| `-D` flags in `build()`           | `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`                     | drop doc/test; add Android disables                                             |
-| `.patch` in `prepare()`           | patch files in package dir                            | reuse/adapt                                                                     |
-| `git submodule` in `prepare()`    | `termux_step_post_get_source` + `git+https://` srcurl |                                                                                 |
-| `conflicts`/`replaces`/`provides` | `TERMUX_PKG_CONFLICTS`/`_REPLACES`/`_PROVIDES`        | copy                                                                            |
+| PKGBUILD                            | Termux                                                                             | Notes                                                                                                 |
+| ----------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `url`                               | `TERMUX_PKG_HOMEPAGE`                                                              | copy                                                                                                  |
+| `pkgdesc`                           | `TERMUX_PKG_DESCRIPTION`                                                           | copy                                                                                                  |
+| `license`                           | `TERMUX_PKG_LICENSE`                                                               | Check the [accepted license names](build-variables.md#package-build-script-variables-buildsh).        |
+| `pkgver`                            | `TERMUX_PKG_VERSION`                                                               | Check the Termux version format first.                                                                |
+| `pkgrel`                            | Ignore                                                                             | Termux counts its own [rebuilds](updating.md#rebuild-the-same-version).                               |
+| `source=()`                         | `TERMUX_PKG_SRCURL`                                                                | Adapt and quote the URL. Prefer a release archive if available.                                       |
+| `sha256sums=()`                     | `TERMUX_PKG_SHA256`                                                                | Calculate each checksum using the [archive instructions](build-variables.md#the-sha-256-placeholder). |
+| `depends=()`                        | `TERMUX_PKG_DEPENDS`                                                               | map names                                                                                             |
+| `makedepends=()`                    | `TERMUX_PKG_BUILD_DEPENDS`                                                         | Map names and separate GIR build dependencies                                                         |
+| `optdepends=()`                     | `TERMUX_PKG_SUGGESTS` or `TERMUX_PKG_RECOMMENDS`                                   | Use recommendations only for packages that should install by default.                                 |
+| `-D` flags in `build()`             | `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`                                                  | Check which options the selected version supports                                                     |
+| `.patch` in `prepare()`             | Source fix                                                                         | Check whether it applies to Android and [generate a Termux patch](patch-workflow.md).                 |
+| `git submodule` in `prepare()`      | `git+https://` source                                                              | Termux fetches submodules automatically.                                                              |
+| `conflicts`, `replaces`, `provides` | See [package variables](build-variables.md#package-build-script-variables-buildsh) | Check which conflicts or alternate names apply in Termux.                                             |
 
-## Package Name Mapping
+## Package names
 
-Don't guess Termux names, the folder name IS the name. For each dep:
+Search the fork for the package, its subpackages and any alternate names.
+For example, Arch's `glib2` is `glib` in Termux.
 
-```bash
-ls termux-packages/{packages,x11-packages,disabled-packages}/ | grep -i <arch-name>
+```sh
+cd termux-packages
+git ls-files '*/glib/build.sh' '*/*.subpackage.sh' | grep -i glib
 ```
 
-Try variations (`glib2`→`glib`). Then verify the folder has a `build.sh`.
+Check `TERMUX_PKG_PROVIDES` too. Follow the
+[dependency checks](pr-checklist.md#check-the-recipe) when mapping names.
 
-Result → action:
+## Arch `build()` and `prepare()` options
 
-- **In active folder with `build.sh`** → use folder name. Done.
-- **Folder empty / no `build.sh`, or not found anywhere** → port it first (Steps 0-8), then continue.
-- **In `disabled-packages/`** → move to active folder (`x11-packages/` if X11/Wayland/GTK/Qt,
-  `root-packages/` if root, else `packages/`), have the user build it, fix failures first, then use it.
-
-## Features to Always Disable
-
-Even if Arch doesn't:
+Check the option names in the selected release. Keep useful documentation
+when you can build it. Disable introspection only if it is unused or handled
+separately. These Meson options are examples.
 
 ```bash
 TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
--Ddocs=false          # or -Ddocumentation / -Dgtk_doc
--Dtests=false         # or -Drequire_all_tests
+-Ddocs=false
+-Dtests=false
 -Dexamples=false
 -Dinstalled_tests=false
--Dintrospection=false # only if GIR handled separately via termux_setup_gir
+-Dintrospection=false
 "
 ```
 
-## Arch `build()` / `prepare()` Flags
+Check whether options like `-Dfoo=system` use an available Termux library.
 
-Keep: `-Dfoo=enabled/disabled`, `-Dfoo=system`, explicit disables.
+| Arch flag                                               | Action                             |
+| ------------------------------------------------------- | ---------------------------------- |
+| `-Dgtk_doc`, `-Drequire_all_tests`, `-Dinstalled_tests` | Disable when unnecessary           |
+| `-Dintrospection=true`                                  | Handle GIR with `termux_setup_gir` |
+| `-Dvapi=true`                                           | Keep if the package needs Vala     |
+| `-Dman=true`                                            | Keep if supported                  |
+| `-Dsystemd`, `-Dudev`, `-Dpolkit`                       | Disable if unsupported on Android  |
 
-Drop/override:
+For path changes, use [patch placeholders](termux-paths.md#placeholders-in-patch-files)
+in source patches and shell variables in `build.sh`.
 
-| Arch flag                                               | Action                            |
-| ------------------------------------------------------- | --------------------------------- |
-| `-Dgtk_doc`, `-Drequire_all_tests`, `-Dinstalled_tests` | drop                              |
-| `-Dintrospection=true`                                  | handle GIR via `termux_setup_gir` |
-| `-Dvapi=true`                                           | keep only if Vala already a dep   |
-| `-Dman=true`                                            | keep only if it doesn't break     |
-| `-Dsystemd`, `-Dudev`, `-Dpolkit`                       | → `false`                         |
+## Release archives and Git sources
 
-`prepare()` patches: keep if it also affects Bionic/Android; adapt distro path fixes to
-`$TERMUX_PREFIX`; skip if fixed upstream.
-
-## Prefer Release Tarball Over Git
-
-If PKGBUILD uses `git+`/VCS source, check `github.com/<owner>/<repo>/releases/latest` first.
+If the PKGBUILD uses a Git or other VCS source, check `github.com/<owner>/<repo>/releases/latest` first.
 
 ```bash
 TERMUX_PKG_VERSION="1.2.3"
 TERMUX_PKG_SRCURL="https://github.com/<owner>/<repo>/releases/download/v${TERMUX_PKG_VERSION}/<repo>-${TERMUX_PKG_VERSION}.tar.gz"
-TERMUX_PKG_SHA256="Please Run sha256sum <archive>.tar.gz and paste the value here"
+# Add the checksum after downloading this archive.
 ```
 
-Tarballs = stable SHA256, no history fetch. Fall back to git only if no tarball exists or
-submodules aren't bundled. Always quote `TERMUX_PKG_SRCURL`.
+Use Git if the archive is missing required [submodules](complex-packages.md#git-submodules)
+or if upstream has no release archive.
 
-Submodules (`prepare()` runs `git submodule update`):
+For a Git tag without a leading `v`, set the tag explicitly.
 
 ```bash
 TERMUX_PKG_SRCURL="git+https://github.com/upstream/foo"
 TERMUX_PKG_GIT_BRANCH="${TERMUX_PKG_VERSION}"
-termux_step_post_get_source() {
-    git submodule update --init --recursive
-}
 ```
 
-## Worked Example, `gedit`
+## Example: `gedit`
 
-PKGBUILD (simplified):
+Here is a shorter version of the Arch recipe.
 
 ```bash
 pkgname=gedit
@@ -153,11 +134,12 @@ source=("git+https://gitlab.gnome.org/World/gedit/gedit#tag=$pkgver")
 build() { meson setup --prefix=/usr -Dgtk_doc=false -Drequire_all_tests=false; }
 ```
 
-Termux `build.sh`:
+The Termux recipe can look like this.
 
 ```bash
-TERMUX_PKG_HOMEPAGE=https://gedit-technology.github.io/apps/gedit/
-TERMUX_PKG_LICENSE="GPL-2.0"
+TERMUX_PKG_HOMEPAGE="https://gedit-technology.github.io/apps/gedit/"
+TERMUX_PKG_DESCRIPTION="Text editor for GNOME"
+TERMUX_PKG_LICENSE="GPL-2.0-or-later"
 TERMUX_PKG_MAINTAINER="@termux"
 TERMUX_PKG_VERSION="50.0"
 TERMUX_PKG_SRCURL="git+https://gitlab.gnome.org/World/gedit/gedit"
@@ -166,31 +148,17 @@ TERMUX_PKG_AUTO_UPDATE=true
 TERMUX_PKG_DEPENDS="gdk-pixbuf, glib, gobject-introspection, gsettings-desktop-schemas, gspell, gtk3, libcairo, libgedit-amtk, libgedit-gfls, libgedit-gtksourceview, libgedit-tepl, libpeas, pango"
 TERMUX_PKG_BUILD_DEPENDS="g-ir-scanner, glib-cross"
 TERMUX_PKG_VERSIONED_GIR=false
-TERMUX_PKG_DISABLE_GIR=false
 TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
 -Dgtk_doc=false
 -Drequire_all_tests=false
 "
 termux_step_pre_configure() {
-    termux_setup_gir
-    termux_setup_glib_cross_pkg_config_wrapper
+	termux_setup_gir
+	termux_setup_glib_cross_pkg_config_wrapper
 }
 ```
 
-Changes: `glib2`→`glib`, `cairo`→`libcairo` (Termux names); `gobject-introspection` makedep
-→ `g-ir-scanner` (host) while it stays a runtime dep; `glib-cross` added for the pkg-config
-wrapper; `git`/`meson` dropped (always in builder); GIR vars added → see `references/gir.md`.
-
-## Subdir
-
-X11/GUI (depends on libx11/gtk3/mesa/etc.) → `x11-packages/`; needs root → `root-packages/`;
-else → `packages/`.
-
-## Checklist Before `build.sh`
-
-- [ ] Download (curl/wget, not web-fetch, bot-check) + read Arch PKGBUILD (or AUR) + every patch in its GitLab source
-- [ ] Read related Termux port's `build.sh` + every `.patch`
-- [ ] Look up every dep in `{packages,x11-packages,disabled-packages}/`; port missing/disabled first
-- [ ] Disable: docs, tests, systemd, udev, polkit
-- [ ] GIR needed? → `references/gir.md`, Qt/KDE? → `references/qt-porting.md`
-- [ ] Subdir chosen
+In Termux, `glib2` is `glib` and `cairo` is `libcairo`. The build uses host
+`g-ir-scanner` and keeps `gobject-introspection` as a runtime dependency.
+`glib-cross` provides the cross-compilation pkg-config wrapper. Git and Meson
+are available in the build environment. See [gir.md](gir.md) for GIR settings.

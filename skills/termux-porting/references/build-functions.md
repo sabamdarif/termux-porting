@@ -1,114 +1,127 @@
-# Build Functions Reference
+# Build functions reference
 
-## Overridable Build Steps (in execution order)
+## Build steps you can override
 
-These can be defined in `build.sh` to customize behavior:
+Define these functions in `build.sh` to override the default build steps. The
+table lists them in execution order.
 
-| Order | Function                              | Description                                        |
-| ----- | ------------------------------------- | -------------------------------------------------- |
-| 9     | `termux_step_get_source`              | Download and extract source code                   |
-| 10    | `termux_step_post_get_source`         | Hook after source extraction                       |
-| 11.1  | `termux_step_host_build`              | Native host build (if `TERMUX_PKG_HOSTBUILD=true`) |
-| 16    | `termux_step_pre_configure`           | **Most common override**, runs before configure    |
-| 18    | `termux_step_configure`               | Configure sources (cmake/meson/autotools)          |
-| 19    | `termux_step_post_configure`          | Hook after configure                               |
-| 20    | `termux_step_make`                    | Compile source code                                |
-| 21    | `termux_step_make_install`            | Install artifacts                                  |
-| 22    | `termux_step_post_make_install`       | Hook after install                                 |
-| 27    | `termux_step_pre_massage`             | Hook before stripping/cleanup                      |
-| 29    | `termux_step_post_massage`            | Final hook before packaging                        |
-| -     | `termux_step_create_debscripts`       | Create preinst/postinst/prerm/postrm scripts       |
-| -     | `termux_step_install_license`         | Copy license to `share/doc/$TERMUX_PKG_NAME`       |
-| -     | `termux_step_install_service_scripts` | Install termux-services scripts                    |
+| Order | Function                              | Description                                               |
+| ----- | ------------------------------------- | --------------------------------------------------------- |
+| 9     | `termux_step_get_source`              | Download and extract source code                          |
+| 10    | `termux_step_post_get_source`         | Runs after source extraction                              |
+| 11.1  | `termux_step_host_build`              | Build tools for the host (if `TERMUX_PKG_HOSTBUILD=true`) |
+| 16    | `termux_step_pre_configure`           | Runs before configuration                                 |
+| 18    | `termux_step_configure`               | Configure sources with CMake, Meson or Autotools          |
+| 19    | `termux_step_post_configure`          | Runs after configuration                                  |
+| 20    | `termux_step_make`                    | Compile source code                                       |
+| 21    | `termux_step_make_install`            | Install built files                                       |
+| 22    | `termux_step_post_make_install`       | Runs after installation                                   |
+| 27    | `termux_step_pre_massage`             | Runs before stripping and cleanup                         |
+| 29    | `termux_step_post_massage`            | Runs before packaging                                     |
+| -     | `termux_step_create_debscripts`       | Create preinst/postinst/prerm/postrm scripts              |
+| -     | `termux_step_install_license`         | Copy license to `share/doc/$TERMUX_PKG_NAME`              |
+| -     | `termux_step_install_service_scripts` | Install termux-services scripts                           |
 
-**Most commonly used override:** `termux_step_pre_configure`, use it to:
+Use `termux_step_pre_configure` for changes that must happen before configuration.
 
-- Set extra `LDFLAGS`, `CFLAGS`, `CXXFLAGS`
-- Call setup functions (meson soversion, pkg-config wrappers, etc.)
-- Set conditional `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` based on `$TERMUX_ON_DEVICE_BUILD`
+- Add compiler or linker flags only if the package needs them
+- Call setup functions (for example, pkg-config wrappers)
+- Set `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` depending on `$TERMUX_ON_DEVICE_BUILD`
 
-## Utility Functions (non-overridable)
+### File permissions after installation
+
+The cleanup step removes group and other permissions. If a service needs
+access to specific files, check the final package permissions. Apply only
+the required changes in `termux_step_post_massage`. Changes made in
+`termux_step_post_make_install` can be lost during cleanup.
+[CUPS review](https://github.com/termux/termux-packages/pull/29123#pullrequestreview-4024505517)
+
+### Update a package automatically
+
+Check the [standard update methods](updating.md#automatic-updates) first.
+If they cannot find the right release, define `termux_pkg_auto_update` in
+`build.sh`. Usually it goes right after the variable declarations.
+[Example review](https://github.com/termux/termux-packages/pull/32299#discussion_r4206747988)
+
+## Utility functions
 
 ### Essential
 
-| Function                          | Description                               |
-| --------------------------------- | ----------------------------------------- |
-| `termux_error_exit`               | Stop build and print error message        |
-| `termux_download`                 | Download any file                         |
-| `termux_download_ubuntu_packages` | Download Ubuntu packages to hostbuild dir |
+| Function                          | Description                                          |
+| --------------------------------- | ---------------------------------------------------- |
+| `termux_error_exit`               | Stop the build and print an error message            |
+| `termux_download`                 | Download any file                                    |
+| `termux_download_ubuntu_packages` | Download Ubuntu packages to the host build directory |
 
-### Build System Setup
+### Build system setup
 
-| Function                  | When to Use                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------- |
-| `termux_setup_cmake`      | CMake (usually auto-detected)                                                           |
-| `termux_setup_meson`      | Meson (usually auto-detected)                                                           |
-| `termux_setup_ninja`      | Ninja                                                                                   |
-| `termux_setup_rust`       | Cargo/Rust                                                                              |
-| `termux_setup_golang`     | Go                                                                                      |
-| `termux_setup_nodejs`     | Node.js                                                                                 |
-| `termux_setup_python_pip` | pip                                                                                     |
-| `termux_setup_gn`         | GN build system                                                                         |
-| `termux_setup_xmake`      | XMake                                                                                   |
-| `termux_setup_cabal`      | Haskell Cabal                                                                           |
-| `termux_setup_ghc`        | Haskell cross-compiler                                                                  |
-| `termux_setup_dotnet`     | .NET cross-compiler                                                                     |
-| `termux_setup_flang`      | Fortran cross-compiler                                                                  |
-| `termux_setup_swift`      | Swift cross-compiler                                                                    |
-| `termux_setup_zig`        | Zig cross-compiler                                                                      |
-| `termux_setup_ldc`        | D cross-compiler                                                                        |
-| `termux_setup_crystal`    | Crystal                                                                                 |
-| `termux_setup_bpc`        | Blueprint compiler (`blueprint-compiler`), for GNOME/GTK packages using `.blp` UI files |
-| `termux_setup_capnp`      | Cap'n Proto                                                                             |
-| `termux_setup_treesitter` | tree-sitter                                                                             |
-| `termux_setup_electron`   | Electron apps; details in [electron-packages.md](electron-packages.md)                  |
+If an app works with several JavaScript runtimes, check which ones support
+all its target architectures. Prefer Node.js when it keeps 32-bit support.
+Use Bun or Deno when the app needs it.
+[Runtime discussion](https://github.com/termux/termux-packages/pull/31472#pullrequestreview-5113239650)
 
-### Cross-Compilation Helpers
+| Function                      | When to use                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| `termux_step_configure_cmake` | Configure a CMake project for the target.                                               |
+| `termux_setup_cmake`          | CMake (usually auto-detected)                                                           |
+| `termux_setup_meson`          | Meson (usually auto-detected)                                                           |
+| `termux_setup_ninja`          | Ninja                                                                                   |
+| `termux_setup_rust`           | Cargo/Rust                                                                              |
+| `termux_setup_golang`         | Go                                                                                      |
+| `termux_setup_nodejs`         | Node.js                                                                                 |
+| `termux_setup_python_pip`     | pip                                                                                     |
+| `termux_setup_gn`             | GN build system                                                                         |
+| `termux_setup_xmake`          | XMake                                                                                   |
+| `termux_setup_cabal`          | Haskell Cabal                                                                           |
+| `termux_setup_ghc`            | Haskell cross-compiler                                                                  |
+| `termux_setup_dotnet`         | .NET cross-compiler                                                                     |
+| `termux_setup_flang`          | Fortran cross-compiler                                                                  |
+| `termux_setup_swift`          | Swift cross-compiler                                                                    |
+| `termux_setup_zig`            | Zig cross-compiler                                                                      |
+| `termux_setup_ldc`            | D cross-compiler                                                                        |
+| `termux_setup_crystal`        | Crystal                                                                                 |
+| `termux_setup_bpc`            | Blueprint compiler (`blueprint-compiler`), for GNOME/GTK packages using `.blp` UI files |
+| `termux_setup_capnp`          | Cap'n Proto                                                                             |
+| `termux_setup_treesitter`     | tree-sitter                                                                             |
+| `termux_setup_electron`       | Set up [Electron apps](electron-packages.md)                                            |
 
-| Function                                        | When to Use                                                                            |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `termux_setup_pkg_config_wrapper`               | Prepend a dir to `$PKG_CONFIG_LIBDIR`                                                  |
-| `termux_setup_glib_cross_pkg_config_wrapper`    | GLib cross-compilation pkg-config; also add `glib-cross` to `TERMUX_PKG_BUILD_DEPENDS` |
-| `termux_setup_wayland_cross_pkg_config_wrapper` | Wayland cross-compilation pkg-config                                                   |
-| `termux_setup_gir`                              | GObject Introspection cross-compile; also set `TERMUX_PKG_VERSIONED_GIR=false`         |
-| `termux_setup_proot`                            | Run Android binaries in minimal container                                              |
-| `termux_setup_no_integrated_as`                 | Use GNU Binutils `as` instead of integrated assembler                                  |
+### Cross-compilation helpers
 
-**When do you need `termux_setup_glib_cross_pkg_config_wrapper` + `glib-cross`?**
-Whenever the build system executes a GLib host utility to generate code or bundle resources.
-Look for any of the following in `meson.build`, `CMakeLists.txt`, `Makefile`, or `configure.ac`:
+| Function                                        | When to use                                                                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `termux_setup_pkg_config_wrapper`               | Add a directory to the start of `$PKG_CONFIG_LIBDIR`                                                                     |
+| `termux_setup_glib_cross_pkg_config_wrapper`    | Configure pkg-config for GLib cross-compilation. Also add `glib-cross` to `TERMUX_PKG_BUILD_DEPENDS`                     |
+| `termux_setup_wayland_cross_pkg_config_wrapper` | Configure pkg-config for Wayland cross-compilation                                                                       |
+| `termux_setup_gir`                              | Set up GObject Introspection for cross-compilation. See [gir.md](gir.md) before setting `TERMUX_PKG_VERSIONED_GIR=false` |
+| `termux_setup_proot`                            | Run Android binaries in a minimal container                                                                              |
+| `termux_setup_no_integrated_as`                 | Use the GNU Binutils assembler `as`                                                                                      |
 
-| If you see this…               | It runs this host tool   |
+Look for these calls in the upstream build files to find out if the build
+runs GLib tools on the host.
+
+| Build system function          | Host tool it runs        |
 | ------------------------------ | ------------------------ |
 | `gnome.compile_resources(...)` | `glib-compile-resources` |
 | `gnome.compile_schemas(...)`   | `glib-compile-schemas`   |
 | `gnome.mkenums(...)`           | `glib-mkenums`           |
 | `gnome.genmarshal(...)`        | `glib-genmarshal`        |
 
-Any of the above → add `glib-cross` to `TERMUX_PKG_BUILD_DEPENDS` and call
-`termux_setup_glib_cross_pkg_config_wrapper` in `termux_step_pre_configure`.
+Call the matching wrapper in `termux_step_pre_configure`. If the recipe
+already defines this function, add the call to the existing function.
 
 ### KDE / KF6
 
-```bash
-# For packages using kconfig_compiler_kf6:
-TERMUX_PKG_BUILD_DEPENDS+=" kf6-kconfig-cross-tools"
+See [Qt host tools](qt-porting.md#common-build-settings) for the KF5 and
+KF6 dependencies and CMake arguments.
 
-termux_step_pre_configure() {
-    if [[ "$TERMUX_ON_DEVICE_BUILD" == "false" ]]; then
-        TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DKF6_HOST_TOOLING=$TERMUX_PREFIX/opt/kf6/cross/lib/cmake/"
-    fi
-}
-```
+### Meson libraries
 
-For KF5: use `kf5-kconfig-cross-tools` and `-DKF5_HOST_TOOLING=...`
-
-### Meson Libraries
-
-Always add this for Meson-based libraries:
+Use this [setting](build-variables.md#package-build-script-variables-buildsh)
+when a Meson library needs a version suffix. For example, it can prevent a
+[name clash with an Android library](porting-problems.md#when-android-loads-the-wrong-library).
 
 ```bash
 termux_step_pre_configure() {
-    export TERMUX_MESON_ENABLE_SOVERSION=1
+	export TERMUX_MESON_ENABLE_SOVERSION=1
 }
 ```

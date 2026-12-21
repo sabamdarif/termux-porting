@@ -1,118 +1,117 @@
-# Patch Workflow Reference
+# Create and update patches
 
-## Before Touching Any Code
+Use this workflow for every source fix, including fixes during updates.
+Keep one source commit and one patch per problem. One fix can touch several
+files. Keep unrelated fixes separate so a future update can drop just one.
 
-1. **Understand the issue first.** Read the error/log until you can state the root cause in
-   one sentence. No cause = no patch yet.
-2. **Understand the codebase token-efficiently.** Don't read files blindly: grep first for
-   symbols/paths/strings related to the issue, see where they're mentioned, then read only
-   the relevant files.
-3. **Verify `patches/` is git-ignored in the source repo.** `savepatch` writes its output to
-   `patches/` inside the repo. If it isn't ignored, a later `git add -A` silently sweeps old
-   generated patches into your next fix commit, and they end up _inside_ the new patch.
-   Step 0 sets this up at init time; if missing, fix now: `echo "patches/" >> .gitignore`.
-4. **Stuck?** Check [complex-packages.md](complex-packages.md) and
-   [porting-problems.md](porting-problems.md), or grep the `termux-packages/` folder for a
-   keyword from the issue, another package likely hit it already.
-5. **Path patches:** the Linux to Termux path mapping, the `@TERMUX_PREFIX@`
-   placeholder list, and when a fix needs a `.diff` instead of a `.patch` are in
-   [termux-paths.md](termux-paths.md).
+## Prepare the source repo
 
-## The Fix Loop
+Work in the source directory for the exact upstream release. For a fresh
+archive, start a local history before you edit anything. Keep all upstream
+files, including any files already in `patches/`.
 
-Every fix, in this order:
-
-1. Edit in the **package source directory** (never inside `termux-packages/`).
-2. Commit, all changes for this one issue in a single commit:
-   ```bash
-   git add path/to/changed/file.c
-   git commit -m "fix glob for android bionic" -m "why: Bionic has no glob(); link libandroid-glob"
-   ```
-3. Generate the patch with `savepatch` (bundled at `scripts/savepatch`; install once:
-   `cp scripts/savepatch ~/.local/bin/ && chmod +x ~/.local/bin/savepatch`):
-   ```bash
-   savepatch <commit-hash>
-   # → patches/0001-fix-glob-for-android-bionic.patch
-   ```
-   The commit message (subject + body) becomes the patch description, the free text at the
-   top of the `.patch` file, before the first `diff` line. That's the only place explanation
-   belongs, so write the commit body well (see Diff Hygiene below).
-4. **Copy** (not move) the patch into the package folder:
-   ```bash
-   cp patches/0001-*.patch ../termux-packages/x11-packages/<pkgname>/
-   ```
-5. Keep the commit, the next fix stacks on top so patch contexts stay valid in sequence.
-
-## Diff Hygiene
-
-- **Smallest possible diff.** Fewest lines that fix the issue. No refactors, no drive-by cleanup,
-  no unnecessary re-indentation (whitespace noise pollutes context lines).
-- **Never, truly never, a comment inside a patch hunk.** The classic slip: while fixing, you
-  add an explanatory comment next to the changed line, commit it, and it's baked into the patch
-  forever. Comments fix nothing, bloat the diff, and shift context lines so the patch breaks on
-  upgrades. Every explanation goes in the **patch description**, the commit message body, which
-  `savepatch` places as free text at the top of the `.patch` file. A correct patch looks like:
-
-  ```
-  Bionic's NetworkInformation never reports "Online" reliably; only the
-  Disconnected state is trustworthy, so invert the check.
-                                          ← all explanation lives up here
-  diff --git a/discover/qml/DiscoverWindow.qml b/discover/qml/DiscoverWindow.qml
-  --- a/discover/qml/DiscoverWindow.qml
-  +++ b/discover/qml/DiscoverWindow.qml
-  @@ -48,7 +48,7 @@ Kirigami.ApplicationWindow {
-           }
-  -        if (NetworkInformation.reachability !== NetworkInformation.Reachability.Online) {
-  +        if (NetworkInformation.reachability === NetworkInformation.Reachability.Disconnected) {
-               connectionDialog.open();
-           }
-       }
-  ```
-
-  Inside the hunk: only real code and untouched context lines. No `// why: ...`, no
-  `# changed for Termux`, if you feel the urge to annotate, that text belongs in the
-  commit message body before you commit.
-
-- Never break logic that works on Linux; wrap Android-specific code in `#ifdef __ANDROID__` /
-  `#ifdef __BIONIC__`.
-- Disable features impossible on Android rather than emulating them, unless another component
-  needs the feature.
-- A Termux-specific reimplementation only when patching would be so massive that version
-  upgrades become impractical.
-
-## One Issue = One Commit = One Patch
-
-| Patch                             | Fixes                          |
-| --------------------------------- | ------------------------------ |
-| `0001-fix-glob-for-android.patch` | link `libandroid-glob`         |
-| `0002-disable-udev.patch`         | udev optional via flag         |
-| `0003-fix-hardcoded-paths.patch`  | `/usr` etc → `@TERMUX_PREFIX@` |
-
-Never:
-
-- **Split one issue across several patches.** All changes for the same issue belong in the
-  same commit, even across many files.
-- **Bundle unrelated issues in one patch.** Each must be independently applicable/skippable
-  on upgrades.
-- **Fix a wrong old patch with a new patch.** If you learn patch N is wrong or insufficient,
-  amend that commit and regenerate, never add a later patch that undoes or partially redoes it:
-  ```bash
-  # if it's the last commit:
-  git add <files> && git commit --amend
-  # if older: git rebase -i <commit>^  → mark "edit", change, git commit --amend, continue
-  rm patches/000N-*.patch
-  savepatch <amended-hash>   # rename result to keep the original 000N number/order
-  cp patches/000N-*.patch ../termux-packages/<subdir>/<pkgname>/  # overwrite the stale copy
-  ```
-
-## Patch Format, Unified Diff
-
+```sh
+git init
+git add -A
+git commit -m orig
 ```
---- a/path/to/file.c
-+++ b/path/to/file.c
-@@ -N,M +N,M @@
- context line
--removed line
-+added line
- context line
+
+For an existing Git repo, keep its history and check the release with
+`git log -1`. Check `git status --short` for unrelated edits.
+
+`savepatch` writes to `patches/` in the current directory. Run it at the
+source root. If upstream uses that directory, run it from a separate
+ignored directory inside the repo and adjust the copy path. For example,
+use `.local-patches/` as the working directory and ignore `/.local-patches/`.
+
+For a source tree without an upstream `patches/` directory, keep generated
+files out of commits with this local rule.
+
+```sh
+git check-ignore -q patches/0001-example.patch ||
+  printf '/patches/\n' >> "$(git rev-parse --git-path info/exclude)"
 ```
+
+## Write one fix
+
+Find the cause first. Search the source for the failing symbol, path or
+message. Read the code that uses it. Check similar Termux packages and
+[common problems](porting-problems.md) if the cause is unclear.
+
+- Change only the lines needed for the fix. Avoid unrelated formatting.
+- Keep Linux behavior working. Use `__ANDROID__` for Android differences and
+  `__BIONIC__` for Bionic differences where needed. Disable an unsupported
+  feature only after checking what depends on it. Replace a whole component
+  only if smaller fixes would be impractical to maintain.
+- Use [Termux placeholders](termux-paths.md#placeholders-in-patch-files) for
+  paths. Do not hardcode `com.termux`.
+  [Path review](https://github.com/termux/termux-packages/pull/31636#discussion_r4000899020)
+- Put the reason for the change in the commit message. Do not add explanation
+  comments inside the changed code. If you adapted an upstream fix, include
+  its URL and credit the author in the message.
+  [Backport example](https://github.com/termux/termux-packages/pull/31682#discussion_r4019730297)
+
+## Generate and copy the patch
+
+Use the bundled [savepatch](../scripts/savepatch) script. If it is not
+on your `PATH`, call it by its absolute path or install it once from the
+skill directory.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 scripts/savepatch "$HOME/.local/bin/savepatch"
+```
+
+In the source repo, replace the example names and paths with the real ones.
+
+```sh
+git add src/file.c
+git diff --cached
+git commit -m "Fix glob on Bionic" -m "Use libandroid-glob where libc lacks glob()."
+savepatch HEAD
+```
+
+The script takes one commit. It creates `patches/` if needed and uses the
+next number after the highest `NNNN-*.patch` there. It uses the commit subject
+for the filename. It writes the full commit message above the Git diff.
+Check the path it prints. With an empty output directory, this example gives
+`patches/0001-fix-glob-on-bionic.patch`.
+
+Create the package directory if needed. Copy the patch there and keep
+the original and the source commit.
+
+```sh
+cp patches/0001-fix-glob-on-bionic.patch ../termux-packages/packages/foo/
+```
+
+Termux applies ordinary patches in filename order with `patch -p1`.
+Check the order against existing files in the destination. Keep numbered
+patches consecutive, including after you drop a patch.
+[Numbering review](https://github.com/termux/termux-packages/pull/32312#discussion_r4187851577)
+
+Before linking to a patch in another package, check whether both projects
+update the same code together. If they update separately, a change in one
+can break the other. Check both packages when changing a shared patch.
+[Thunderbird discussion](https://github.com/termux/termux-packages/pull/31806#discussion_r4086674327)
+
+For files that appear later in the build, follow the
+[manual patch instructions](termux-paths.md#applying-diff-files-manually).
+
+## Replace an existing patch
+
+Fix the original source commit. If you only have patch files, recreate
+the commits on the matching release. Apply and commit each patch in order.
+Do not add a patch that undoes an earlier one.
+
+1. For the latest local fix, stage the corrected files and use
+   `git commit --amend`. For an earlier local fix, use `git rebase -i` on
+   its parent, mark the commit for editing, amend it and continue the rebase.
+2. If upstream changed, replay the fixes on the new release. For a local
+   branch of fix commits, use `git rebase --onto NEW_BASE OLD_BASE` with
+   the actual release commits. Drop fixes already present upstream.
+3. Run `savepatch` on each changed commit in order. It assigns a new number.
+   Rename the output to keep the intended order. Replace the old copy in
+   the package directory and remove any stale copy with a different name.
+4. Verify that the complete series applies in order to clean source. Account
+   for [placeholder replacement](termux-paths.md) and any manual steps.
+   Check that only the intended files changed.

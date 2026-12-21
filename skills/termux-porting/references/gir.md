@@ -1,62 +1,59 @@
-# GObject Introspection (GIR) Porting Reference
+# GObject Introspection (GIR) porting
 
-GIR cannot be cross-compiled directly inside the package-builder Docker container.
-The scanner (`g-ir-scanner`) needs to **run** the compiled code to introspect it,
-which means it must execute ARM binaries, impossible on the x86_64 build host.
+The package-builder Docker container cross-compiles packages for Android.
+The GIR scanner (`g-ir-scanner`) needs to run the compiled code to generate
+introspection data. The build host cannot run these Android binaries directly.
 
-The solution is to generate the `.xml` dump files on the **user's native Linux PC**,
-then place them into the package folder so the builder can use them without running
-the scanner.
+The user generates XML files on a Linux PC. The Termux builder reads those
+files during cross-compilation.
 
-## When Does a Package Need GIR?
+## When a package needs GIR
 
-A package needs GIR handling when any of these are true:
+Look for signs that the package needs GIR.
 
 - `meson.build` or `CMakeLists.txt` calls `gnome.generate_gir()` or `g_ir_scanner`
 - The Arch PKGBUILD has `gobject-introspection` in `makedepends`
 - The package installs any `.gir` or `.typelib` file
 - Another package depends on this package's `.typelib` for runtime bindings
 
-## build.sh Setup
+## GIR setup in `build.sh`
 
-Always add these to `build.sh` for GIR packages:
+For a new port with an unversioned `gir/` directory, use these
+[build settings](build-variables.md#package-build-script-variables-buildsh).
 
 ```bash
 TERMUX_PKG_BUILD_DEPENDS="g-ir-scanner, glib-cross"
 
 TERMUX_PKG_VERSIONED_GIR=false
-TERMUX_PKG_DISABLE_GIR=false
 ```
 
-And in `termux_step_pre_configure`:
+Call the [setup helpers](build-functions.md#cross-compilation-helpers) before configuration.
 
 ```bash
 termux_step_pre_configure() {
-    termux_setup_gir
-    termux_setup_glib_cross_pkg_config_wrapper
+	termux_setup_gir
+	termux_setup_glib_cross_pkg_config_wrapper
 }
 ```
 
-`TERMUX_PKG_VERSIONED_GIR=false` means the XML files go in `<pkgname>/gir/`
-(not `<pkgname>/gir/<version>/`). This is the standard for new ports.
+Keep an existing port's directory layout. Check the
+[versioned GIR setting](build-variables.md#package-build-script-variables-buildsh)
+before copying files.
 
-## Generating GIR XML, User-Guided Workflow
+## Generating GIR XML on Linux
 
-The AI cannot generate these files, it requires building and running the package
-natively on the user's Linux PC. Walk the user through every step.
+Give the user commands for their Linux PC. The user runs the native build
+and collects the XML files. Use the source root as the working directory
+for each step.
 
-### Step 1, Tell the user what to install
+### Step 1. Install dependencies
 
-Look at the package's `build.sh` to find all its dependencies. Translate those
-Termux package names to the user's system package names.
+Check the user's Linux distribution. If it is unknown, ask which distribution
+they use. Look at the package's `build.sh` and map the Termux dependencies to
+the system's package names. Give the commands to install the dependencies.
+The commands below show what a GTK4 app can need.
 
-**Detect the user's system first:**
-
-> "What Linux distro are you on? (Ubuntu/Debian, Arch, Fedora, etc.)"
-
-Then give exact install commands. Example for a GTK4 app:
-
-**Ubuntu/Debian:**
+**Ubuntu/Debian**
 
 ```bash
 sudo apt install \
@@ -65,13 +62,13 @@ sudo apt install \
   meson ninja-build
 ```
 
-**Arch:**
+**Arch**
 
 ```bash
 sudo pacman -S glib2 gtk4 pango libadwaita gobject-introspection meson ninja
 ```
 
-**Fedora:**
+**Fedora**
 
 ```bash
 sudo dnf install \
@@ -79,111 +76,73 @@ sudo dnf install \
   gobject-introspection-devel meson ninja-build
 ```
 
-Adjust the list based on what the specific package actually needs, read its
-`TERMUX_PKG_DEPENDS` and `TERMUX_PKG_BUILD_DEPENDS` and map each to the user's
-distro package names.
+### Step 2. Build with save-temps
 
-### Step 2, Tell the user to build with save-temps
-
-The user should already have the package source directory from Step 0 of the
-main workflow. Tell them:
-
-> "Go to your package source directory and run these commands:"
-
-**For Meson packages:**
+**For Meson packages**
 
 ```bash
-cd <package-source-dir>
 export GI_SCANNER_DEBUG=save-temps
 meson setup builddir
-cd builddir
-ninja
+ninja -C builddir
 ```
 
-**For CMake packages:**
+**For CMake packages**
 
 ```bash
-cd <package-source-dir>
 export GI_SCANNER_DEBUG=save-temps
 cmake -B builddir -DCMAKE_BUILD_TYPE=Release
 cmake --build builddir
 ```
 
-### Step 3, Tell the user to find and extract the XML
+### Step 3. Collect and check the XML files
 
-> "After the build finishes, look for temporary directories in the build folder:"
+Each `tmp-introspected*` directory should have a C file and an XML file
+for one namespace. Copy the XML using the C file's base name. For example,
+`Foo-1.0.c` gives `Foo-1.0.xml`.
 
-```bash
-find builddir -name 'tmp-introspected*' -type d
-```
-
-> "Inside each `tmp-introspectedXXXXXXXX/` directory you'll find:
->
-> - A `.c` file (e.g. `Foo-1.0.c`)
-> - An `.xml` file
->
-> Rename the `.xml` file to match the `.c` file name. For example if you see
-> `Foo-1.0.c` and some other `.xml` file, rename it to `Foo-1.0.xml`."
-
-### Step 4, Tell the user to place the XML files
-
-> "Now create the gir folder and copy the XML files there:"
+Set `dest` to the package's GIR directory. For versioned files, include
+the version below `gir/`. This Bash example handles nested build directories
+and multiple namespaces.
 
 ```bash
-mkdir -p <path-to-termux-packages>/x11-packages/<pkgname>/gir/
-cp builddir/tmp-introspected*/Foo-1.0.xml \
-   <path-to-termux-packages>/x11-packages/<pkgname>/gir/
-```
-
-Replace `x11-packages` with `packages` or `root-packages` as appropriate.
-
-### Step 5, Wait for confirmation
-
-> "Let me know when you're done, say 'done' and I'll verify the files are in place."
-
-**When the user says done:** verify by checking the gir folder exists and contains
-the expected `.xml` files:
-
-```bash
-ls <path-to-termux-packages>/x11-packages/<pkgname>/gir/
-```
-
-If the files are there, continue with the rest of the porting workflow.
-If not, ask the user what went wrong and help troubleshoot.
-
-## Multiple GIR Files
-
-A package that exports several GObject namespaces will have multiple
-`tmp-introspected*` directories, one per namespace. The user must process each one:
-
-```bash
-find builddir -name 'tmp-introspected*' -type d | while read dir; do
-    c_file=$(ls "$dir"/*.c 2>/dev/null | head -1)
-    xml_file=$(ls "$dir"/*.xml 2>/dev/null | head -1)
-    if [ -n "$c_file" ] && [ -n "$xml_file" ]; then
-        base=$(basename "${c_file%.c}")
-        cp "$xml_file" "<path-to-termux-packages>/x11-packages/<pkgname>/gir/${base}.xml"
-        echo "Placed: ${base}.xml"
+dest=../termux-packages/x11-packages/foo/gir
+mkdir -p "$dest"
+shopt -s nullglob
+find builddir -type d -name 'tmp-introspected*' -print0 |
+  while IFS= read -r -d '' dir; do
+    sources=("$dir"/*.c)
+    files=("$dir"/*.xml)
+    if (( ${#sources[@]} != 1 || ${#files[@]} != 1 )); then
+      printf 'Check the files in %s\n' "$dir" >&2
+      continue
     fi
-done
+    name=${sources[0]##*/}
+    cp "${files[0]}" "$dest/${name%.c}.xml"
+  done
+ls "$dest"
 ```
+
+Match any skipped files by namespace and copy each pair separately. Wait
+for the user to confirm that all expected files are present.
 
 ## Troubleshooting GIR
 
 ### `g-ir-scanner: error: can't resolve libraries to shared libraries`
 
-The scanner can't find the just-built `.so`. Make sure `ninja install` ran
-(or `make install`), or set `LD_LIBRARY_PATH` to include the build output directory.
+Ask the user to add the native library output directory to `LD_LIBRARY_PATH`
+for the scanner. If the scanner requires installed files, have the user
+install the native build first.
 
 ### `ERROR: g-ir-scanner failed with status 1`
 
-Usually a missing dependency header. Check the full scanner log, it will say
-which header or symbol is missing. Install the corresponding `-dev` package on
-the user's Linux PC.
+This error often means a dependency header is missing. Check the full scanner
+log for missing headers or symbols. Install the corresponding development
+package on the user's Linux PC.
 
 ### `No tmp-introspected* directories found`
 
-`GI_SCANNER_DEBUG=save-temps` was not set before the build. Clean and rebuild:
+Check whether `GI_SCANNER_DEBUG=save-temps` was set before the build. If it
+was missing, ask the user to set it and rebuild from a clean directory.
 
 ```bash
 export GI_SCANNER_DEBUG=save-temps
@@ -191,17 +150,7 @@ ninja -C builddir -t clean
 ninja -C builddir
 ```
 
-### Package builds fine in Termux builder but `.typelib` is missing
+### Missing `.typelib` after a successful build
 
-The XML files were placed in the wrong folder. Verify:
-
-```bash
-ls <termux-packages>/x11-packages/<pkgname>/gir/
-# Should contain .xml files like Foo-1.0.xml
-```
-
-### `TERMUX_PKG_VERSIONED_GIR`, when to set it true
-
-Leave it `false` for new ports (XML files go in `<pkgname>/gir/`).
-Set to `true` only if the package already exists in Termux with versioned GIR
-files in `<pkgname>/gir/<version>/` and you need backward compatibility.
+Compare the XML names and location from Step 3 with the names and layout
+expected by `termux_setup_gir`.

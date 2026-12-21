@@ -1,269 +1,160 @@
 ---
 name: termux-porting
 description: >
-  Porting or patching Linux apps to run under Termux on Android,
-  updating a termux package to its latest version, fixing a failed
-  auto-update, or fixing any existing issue in any package in termux-packages.
+  Port a Linux app to Termux on Android. Create or fix a termux-packages
+  recipe or patch, update a package, or fix a failed automatic update.
 ---
 
-# Termux Porting
+# Termux porting
 
-Turn a Linux app into a Termux package, or update and fix an existing one: a
-correct `build.sh`, git-commit-based patches, and a build handed to the user.
-Two flows below, Flow A for new ports, Flow B for updates and fixes.
+Use [Flow A](#flow-a-port-a-new-package) for a new package.
+Use [Flow B](#flow-b-update-or-fix-a-package) for an existing package.
 
-## Rules, Every Response, Never Expire
+## Rules for both flows
 
-Bind on every reply while a task runs, through build errors, side questions, long
-threads, and context summaries.
+These are the working rules for this skill. Follow them after build failures,
+side questions and chat summaries too.
 
-1. **Know your step.** In Flow A you're always in one step (0-8). Check its gate
-   before acting. If a gate needs a reference you haven't read _this session_,
-   read it now. After a summary you may only think you read it, re-read when unsure.
-2. **Never run the build.** Never execute `./build-package.sh` or
-   `./scripts/run-docker.sh`. Write the command, give it to the user, stop your
-   turn. Most important rule.
-3. **Fixes = git commit → `savepatch`.** Never hand-write a `.patch`; never edit
-   only inside `termux-packages/`. Creating or updating any patch always follows
-   [references/patch-workflow.md](references/patch-workflow.md).
-4. **No `TERMUX_PKG_SHA256`** unless you ran `sha256sum` on the archive. The
-   placeholder convention is in
-   [references/build-variables.md](references/build-variables.md).
-5. **Local first.** Answer dep/prior-art questions from the local
-   `termux-packages/` checkout; go remote only when local is missing.
-6. **Caught a skipped step?**, even in your own earlier reply, say so, go back to
-   the earliest violated step.
-
-At task start, make one todo per step (Flow A: 0-8), one in progress. It's what
-holds your place across long threads.
-
-## Termux ≠ Linux
-
-Termux has no FHS: everything lives under the app-private prefix
-`/data/data/com.termux/files/usr`, and the libc is Bionic, not glibc, so many GNU
-extensions are missing. Every hardcoded path in upstream source must be patched.
-The full Linux-to-Termux path mapping, the `@TERMUX_PREFIX@` placeholder list,
-and the `.diff` exception are in
-[references/termux-paths.md](references/termux-paths.md).
-
-## termux-builder
-
-Packages cross-compile in the Docker image `ghcr.io/termux/package-builder`. The
-user runs it via `./scripts/run-docker.sh` and `./build-package.sh`, never you
-(Rule 2). A package is a folder with a `build.sh`: its variables are listed in
-[references/build-variables.md](references/build-variables.md), its overridable
-step functions and `termux_setup_*` helpers in
-[references/build-functions.md](references/build-functions.md).
+1. Track the steps in order. Mark one step as current. Read each required
+   reference in this session before you use it. If you lose track, read it
+   again. If you skipped a step, tell the user and return to that step.
+2. **Only the user runs builds.** Never run `./build-package.sh` or
+   `./scripts/run-docker.sh`. Give the user the command and wait for the result.
+3. Edit upstream code in the source repo. Commit each fix there and use
+   [savepatch](references/patch-workflow.md) to generate the patch. Never
+   write or edit a patch by hand. Edit package recipes in `termux-packages/`.
+4. Calculate each archive checksum with `sha256sum`. Never guess a hash.
+   Follow the [checksum instructions](references/build-variables.md#the-sha-256-placeholder)
+   for drafts and Git sources.
+5. Check the local Termux checkout first for dependencies and examples.
+   Look online if the checkout lacks the information you need.
+6. Use the [PR checklist](references/pr-checklist.md) before calling a change
+   ready. Report any missing test results or checks.
 
 ## References
 
-| Reference                                                                  | Read when                                                          |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [references/termux-paths.md](references/termux-paths.md)                   | Patching hardcoded paths; choosing `.patch` vs `.diff`             |
-| [references/arch-termux-reference.md](references/arch-termux-reference.md) | Starting any new port; PKGBUILD → build.sh translation             |
-| [references/build-variables.md](references/build-variables.md)             | Writing or editing any `build.sh`                                  |
-| [references/build-functions.md](references/build-functions.md)             | Need step functions or `termux_setup_*` helpers                    |
-| [references/patch-workflow.md](references/patch-workflow.md)               | Creating or updating any patch                                     |
-| [references/updating.md](references/updating.md)                           | Version bump, failed auto-update, revbump, fix without bump        |
-| [references/porting-problems.md](references/porting-problems.md)           | Build or runtime error not yet diagnosed                           |
-| [references/complex-packages.md](references/complex-packages.md)           | First build failure; host builds, vendored libs, wraps, API levels |
-| [references/qt-porting.md](references/qt-porting.md)                       | Qt/KDE package                                                     |
-| [references/gir.md](references/gir.md)                                     | GIR/gobject-introspection package                                  |
-| [references/electron-packages.md](references/electron-packages.md)         | Electron/Chromium package                                          |
+| Read this                                            | When                                                                                        |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| [PR checklist](references/pr-checklist.md)           | Before choosing a new package and before submitting any change                              |
+| [Arch packages](references/arch-termux-reference.md) | When starting a port or reading a PKGBUILD                                                  |
+| [Build variables](references/build-variables.md)     | Before writing or editing a recipe                                                          |
+| [Build functions](references/build-functions.md)     | Before choosing build steps or setup helpers                                                |
+| [Termux paths](references/termux-paths.md)           | When checking paths or choosing a patch type                                                |
+| [Patch workflow](references/patch-workflow.md)       | Before creating or changing any patch                                                       |
+| [Updates and fixes](references/updating.md)          | For version changes, rebuilds and automatic updates                                         |
+| [Common problems](references/porting-problems.md)    | When a build or installed program fails                                                     |
+| [Complex packages](references/complex-packages.md)   | On the first build failure or when dealing with host tools, bundled libraries or API levels |
+| [Qt](references/qt-porting.md)                       | For Qt, KDE or KDE Frameworks                                                               |
+| [GIR](references/gir.md)                             | For GObject introspection, `.gir` or `.typelib` files                                       |
+| [Electron](references/electron-packages.md)          | For Electron or Chromium                                                                    |
 
-## Flow A, Port a New Package
+## Flow A. Port a new package
 
-Fixed-order pipeline, each step feeds the next. Skipping ahead gives wrong deps,
-guessed flags, or patches that don't apply, each costing the user an hour-long
-rebuild.
+Make a task for each step, 0 through 8. Finish each step before starting the next.
 
-| Step | Name                    | Gate                                                                      |
-| ---- | ----------------------- | ------------------------------------------------------------------------- |
-| 0    | Verify workspace        | first                                                                     |
-| 1    | Required reading        | workspace confirmed                                                       |
-| 2    | Research package        | Step 1 refs read this session                                             |
-| 3    | Dependency graph        | research done                                                             |
-| 4    | Write `build.sh`        | dep graph shown; Qt/GIR/Electron ref read if it applies                   |
-| 5    | Scan source & patch     | build.sh drafted; source is git repo; patch-workflow.md read this session |
-| 6    | Assemble package folder | build.sh + patches exist                                                  |
-| 7    | Hand off build          | folder complete                                                           |
-| 8    | Build feedback loop     | user reported a result                                                    |
+### Step 0. Check the workspace
 
-### Step 0, Verify Workspace
+Keep the user's fork and the source for the exact release side by side.
 
-Two sibling folders:
-
-```
+```text
 <root>/
-├── <package-source>/     ← upstream source, git-initialized
-└── termux-packages/      ← user's fork
+  <package-source>/
+  termux-packages/
 ```
 
-- `termux-packages/` missing → ask user to clone their fork.
-- Source missing → find best source (prefer release tarball over `git clone`;
-  check `github.com/<owner>/<repo>/releases/latest`), give exact download/extract
-  commands, stop.
-- Source not git → inside the source folder:
-  ```bash
-  git init
-  mkdir -p patches && echo "patches/" >> .gitignore
-  git add -A && git commit -m orig
-  ```
-  The `patches/` ignore is not optional: `savepatch` writes generated patches
-  there, and without it a later `git add -A` sweeps old patches into a fix
-  commit, and into the next patch. (Source already a git repo → still add the
-  ignore.) Every later fix is a commit on this; no repo = no patches.
-- Source inside `termux-packages/` → move it out.
+- If the fork is missing, ask the user to clone it.
+- If the source is missing, find the release. Prefer a release archive if it
+  includes everything needed. Give the user the exact download and extraction
+  commands. Wait for the source before continuing.
+- If the source is inside the fork, move it outside first.
+- Follow [source repo setup](references/patch-workflow.md#prepare-the-source-repo)
+  before editing the source or generating patches.
 
-Package folder destination: GUI/X11 → `x11-packages/<pkg>/`; root tools →
-`root-packages/<pkg>/`; else → `packages/<pkg>/`.
+### Step 1. Read the guides
 
-Don't proceed until confirmed.
+Check [whether the package fits Termux and where it belongs](references/pr-checklist.md#before-a-new-port).
+Then read the [Arch guide](references/arch-termux-reference.md),
+[build variables](references/build-variables.md) and
+[build functions](references/build-functions.md) in that order.
 
-### Step 1, Required Reading
+### Step 2. Check how the package builds
 
-Read in order, before anything else, the whole translation method lives here:
+1. Search all local package directories, including `disabled-packages/`.
+   Read the recipes and patches for existing or related ports.
+2. Look for a [distribution recipe](references/arch-termux-reference.md#find-a-distribution-recipe).
+   If none exists, say so and work from the upstream files.
+3. Read the upstream build files, such as `meson.build`, `CMakeLists.txt`,
+   `configure.ac` or `Cargo.toml`. Check which libraries and options the
+   selected release uses.
+4. Read every guide that applies before writing `build.sh` for
+   [Qt](references/qt-porting.md), [GIR](references/gir.md) or
+   [Electron](references/electron-packages.md). Check for
+   `gnome.generate_gir()` and `gobject-introspection`. GIR can require
+   a native build on the user's Linux PC.
 
-1. [references/arch-termux-reference.md](references/arch-termux-reference.md),
-   full read. Arch PKGBUILD → Termux build.sh translation, dep lookup, source URL
-   rules, worked example.
-2. [references/build-variables.md](references/build-variables.md), every
-   `TERMUX_PKG_*` and its default, so you never invent one.
-3. [references/build-functions.md](references/build-functions.md), step functions
-   and setup helpers (`termux_setup_rust`, `termux_setup_gir`, …).
+### Step 3. Show the dependencies
 
-If summarized and no longer in context, re-read before your next action.
+Start with upstream's requirements. Compare them with Arch's `depends` and
+`makedepends` when available.
+Check each [Termux package name](references/arch-termux-reference.md#package-names).
+Include subpackages. Separate build tools from libraries the app needs at runtime.
 
-### Step 2, Research
+Show the user which packages depend on each other. Mark each dependency as
+available, disabled or missing. Check why a package was disabled before
+restoring it. Follow Flow B for a disabled recipe that needs fixing. Use
+Flow A for each missing package. Finish the dependencies first.
 
-In order:
+### Step 4. Write the recipe
 
-1. Search local `termux-packages/` (incl. `disabled-packages/`) for an
-   existing/related port. Found → read its build.sh + every patch; each is a
-   solved problem.
-2. Read the Arch PKGBUILD (official or AUR), authoritative deps, flags, patches,
-   URL. Arch's bot-check blocks AI fetch tools: download it with curl/wget into
-   the workspace root, then read the local file (URLs + commands in
-   arch-termux-reference.md, Step 1B).
-3. Read the package's build config (`meson.build`, `CMakeLists.txt`,
-   `configure.ac`, `Cargo.toml`, `setup.py`), verifies deps, reveals flags,
-   shows what breaks on Android.
-4. **Detect type, read the matching ref, mandatory, gates Step 4:**
+Start with the homepage, description, license, maintainer, version, source
+URL and checksum in the [variable guide](references/build-variables.md#package-build-script-variables-buildsh).
+If a PKGBUILD exists, [map its fields](references/arch-termux-reference.md#pkgbuild-fields-in-buildsh).
+Use the [default build steps](references/build-functions.md#build-steps-you-can-override)
+where possible. Check the [recipe rules](references/pr-checklist.md#check-the-recipe)
+as you write.
 
-   | If package…                                                                                                               | Read before build.sh                                                                     |
-   | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-   | uses Qt/KDE/KF5/KF6 (any Qt app)                                                                                          | [references/qt-porting.md](references/qt-porting.md)                                     |
-   | uses GIR, `gnome.generate_gir()`, `gobject-introspection` in makedepends, or `.gir`/`.typelib` installs (common in GNOME) | [references/gir.md](references/gir.md), GIR can't cross-compile; needs manual user steps |
-   | Electron/Chromium                                                                                                         | [references/electron-packages.md](references/electron-packages.md)                       |
+### Step 5. Check paths and patch the source
 
-### Step 3, Dependency Graph
+Check the [Linux paths](references/termux-paths.md#linux-to-termux-mapping)
+in the source. Android uses Bionic, so check for
+[missing glibc functions](references/porting-problems.md#bionic-libc-differences)
+too. If the source needs changes, follow the
+[patch workflow](references/patch-workflow.md).
 
-1. `depends` + `makedepends` from PKGBUILD, cross-checked against Step 2.3 config.
-2. Look up each in the fork (folder name = package name):
-   ```bash
-   ls termux-packages/{packages,x11-packages,disabled-packages}/ | grep -i <dep>
-   ```
-   Folder without `build.sh` = missing.
-3. Classify: ✅ available / ⚠️ disabled (fix first) / ❌ missing (port first).
-4. Present the graph to the user.
-5. Port missing/disabled deps first, each through this same pipeline.
+### Step 6. Put the files in the package directory
 
-### Step 4, Write `build.sh`
+Keep `build.sh`, generated patches and any
+`*.subpackage.sh` files directly in the package directory. Check the file
+list and patch order, then [run the recipe checks](references/pr-checklist.md#lint-the-recipe).
 
-_Gate: Steps 1-3 done; applicable Qt/GIR/Electron ref read._
+### Step 7. Give the user the build command
 
-Don't write it yet from memory: translate the PKGBUILD field by field per
-arch-termux-reference.md, then assemble. Minimum config:
+Check how the user builds packages. For Docker, replace `foo` and the
+architecture as needed. Give the user this command.
 
-```bash
-TERMUX_PKG_HOMEPAGE=""
-TERMUX_PKG_DESCRIPTION=""
-TERMUX_PKG_LICENSE=""
-TERMUX_PKG_MAINTAINER="@termux"
-TERMUX_PKG_VERSION=""
-TERMUX_PKG_SRCURL=""
-TERMUX_PKG_SHA256="Please Run sha256sum source.tar.gz and paste the value here"
-TERMUX_PKG_DEPENDS=""
-```
-
-- `TERMUX_PKG_HOMEPAGE`: the project website if it has one, else the git repo URL.
-- `TERMUX_PKG_LICENSE`: SPDX id of the source license. Never set
-  `TERMUX_PKG_LICENSE_FILE` to standard files like `LICENSE` or `LICENSE.md`,
-  auto-detection already finds them (see build-variables.md).
-- `TERMUX_PKG_MAINTAINER`: always `@termux` unless the user says otherwise.
-- `TERMUX_PKG_SRCURL`: quote the URL (`TERMUX_PKG_SRCURL="..."`).
-- Defaults and the full variable list: build-variables.md. Step functions and
-  build-system setup helpers (`termux_setup_cmake`, `termux_setup_rust`, …):
-  build-functions.md.
-- `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` only from flags seen in Step 2.3, never guess.
-- `TERMUX_PKG_AUTO_UPDATE=true` when releases are detectable (see updating.md).
-- Never set `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true` unless the build
-  modifies or removes files not owned by the package (see build-variables.md).
-
-### Step 5, Scan Source & Patch
-
-_Gate: source is git repo with `orig` commit; patch-workflow.md read this session._
-
-Grep source for `/usr /etc /tmp /home /opt /var /bin /lib`, patch each per
-[references/termux-paths.md](references/termux-paths.md). Mandatory, hardcoded
-paths are the most common breakage and fail only at runtime.
-
-For anything beyond paths, grep
-[references/porting-problems.md](references/porting-problems.md) for the symbol
-or error. Each fix is one commit and one patch, per
-[references/patch-workflow.md](references/patch-workflow.md).
-
-### Step 6, Assemble Package Folder
-
-`build.sh` + all `*.patch` directly in the folder (build system auto-applies
-them):
-
-```
-x11-packages/foo/
-├── build.sh
-├── 0001-fix-glob-bionic.patch
-└── foo-dev.subpackage.sh   ← optional
-```
-
-### Step 7, Hand Off Build
-
-🛑 Never run it yourself. Ask the environment, give the command:
-
-```bash
+```sh
 cd termux-packages
-./scripts/run-docker.sh ./build-package.sh -I -a aarch64 <pkgname>
+./scripts/run-docker.sh ./build-package.sh -I -a aarch64 foo
 ```
 
-GitHub Actions → user pushes, triggers workflow, downloads log. Then:
+For GitHub Actions, ask the user to run the workflow in their fork.
+Ask for the full log if the build fails. End the turn and wait.
 
-> "Run that and paste the full output if it errors."
+### Step 8. Check the result
 
-Turn ends. Don't proceed until they report back.
+- On the first failure for each package, read
+  [complex packages](references/complex-packages.md). Look up the error in
+  [common problems](references/porting-problems.md). Find the cause, fix it
+  and repeat Steps 6 and 7. Use Step 5 for source fixes.
+- After a successful build, [check the installed files](references/pr-checklist.md#check-the-installed-files)
+  and [test the change](references/pr-checklist.md#test-before-opening-the-pr)
+  with the user. Fix any runtime errors before moving to the next package.
+- Once all packages work, finish the [PR checklist](references/pr-checklist.md).
 
-### Step 8, Build Feedback Loop
+## Flow B. Update or fix a package
 
-Ends only when every package (deps + main) builds and installs. Rules 2 & 3 still
-bind here.
-
-- **✅** → next unported dep (Step 0 for it), or done if all build.
-- **❌:** get full log → on first failure of any package read
-  [references/complex-packages.md](references/complex-packages.md) (host builds,
-  vendored libs, autotools/Rust/Go/Python quirks, Meson wraps, API levels) and
-  grep porting-problems.md for the error → propose one targeted fix (patch via
-  Step 5, flag, or dep) → hand off (Step 7) → repeat.
-
-## Flow B, Update or Fix an Existing Package
-
-The full process for each scenario lives in
-[references/updating.md](references/updating.md):
-
-- **Bump a version:** new `TERMUX_PKG_VERSION` + `TERMUX_PKG_SHA256`, delete the
-  `TERMUX_PKG_REVISION` line, refresh patches.
-- **Fix a failed auto-update:** the bot's `Auto update failing for <pkg>` issue
-  blocks the package until a manual update PR lands.
-- **Update a package you did not port:** read its build.sh and every patch first.
-- **Fix without a version bump:** add or increment `TERMUX_PKG_REVISION`, never
-  touch the version.
-
-Patch refresh during any bump follows
-[references/patch-workflow.md](references/patch-workflow.md).
+Follow [updates and fixes](references/updating.md) to choose between a
+version change, a rebuild and a change that needs no build. Use Step 5
+for source fixes. Run Step 6 for every package change. Use Steps 7 and 8
+only when a build is needed. Otherwise, go straight to the
+[PR checks](references/pr-checklist.md#test-before-opening-the-pr).

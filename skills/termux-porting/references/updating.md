@@ -1,102 +1,84 @@
-# Updating and Fixing Packages Reference
+# Update or fix a package
 
-Covers the four update jobs: bumping a version, fixing a failed auto-update,
-updating a package you did not port, and fixing a bug without a version change.
-Patch work inside any of them follows [patch-workflow.md](patch-workflow.md).
+Read the recipe, its subpackages and every patch first. For a failed
+automatic update, [read the bot's log](#fix-a-failed-automatic-update)
+before choosing a fix. After the edit, return to
+[Flow B](../SKILL.md#flow-b-update-or-fix-a-package) for lint and testing.
 
-## How auto-update works
+## Update to a new version
 
-`scripts/bin/update-packages` runs every 6 hours from
-`.github/workflows/package_updates.yml`. It touches a package only when
-`build.sh` contains a literal `TERMUX_PKG_AUTO_UPDATE=true` line. Detection
-method comes from `TERMUX_PKG_SRCURL`: `github.com` URLs query the GitHub API,
-URLs containing `/-/archive/` query the GitLab API (gitlab.gnome.org is
-excluded, it 403s the bot), everything else falls back to Repology.
+1. Change `TERMUX_PKG_VERSION`. Keep any existing epoch, the number before
+   the colon in a version such as `1:2.0`. Delete `TERMUX_PKG_REVISION`.
+2. Change the URL pattern only if needed. Keep the version in a variable.
+   Download the exact sources and [check their hashes](build-variables.md#the-sha-256-placeholder).
+3. Follow the [patch update steps](patch-workflow.md#replace-an-existing-patch)
+   for patches that no longer apply. Drop fixes already included in this
+   release and check the remaining patches in order.
+4. Compare upstream's old and new build files and release notes. Update the
+   dependencies and options. For library changes, check
+   [which packages need a rebuild](#rebuild-the-same-version).
 
-Per-package tunables in `build.sh`:
+If the new version sorts below the installed one, check the
+[epoch rules](https://github.com/termux/termux-packages/blob/master/CONTRIBUTING.md#downgrading-the-package-or-changing-versioning-scheme).
+For a downgrade, increase the epoch and explain the reason in the PR.
+Keep the epoch out of the upstream URL.
 
-| Variable                           | Values                                             | Use                                              |
-| ---------------------------------- | -------------------------------------------------- | ------------------------------------------------ |
-| `TERMUX_PKG_UPDATE_METHOD`         | `github`, `gitlab`, `repology`                     | override the detected method                     |
-| `TERMUX_PKG_UPDATE_TAG_TYPE`       | `latest-release-tag`, `latest-regex`, `newest-tag` | how to pick the newest tag                       |
-| `TERMUX_PKG_UPDATE_VERSION_REGEXP` | regex                                              | filter which tags count, e.g. ignore prereleases |
+## Rebuild the same version
 
-`scripts/bin/check-auto-update <pkg>` tests whether a package can auto-update;
-`--enable` writes the needed variables into `build.sh` for you. Do not trust it
-for packages versioned by commit hash.
+If a fix changes the package users install, keep the version. Add
+`TERMUX_PKG_REVISION=1` right below the version or increase the existing
+revision by one. This includes source fixes, changes to compiled features and
+relinking against a new library. Check the revision on current `master`.
+[Build configuration review](https://github.com/termux/termux-packages/pull/33388#pullrequestreview-5912989828)
 
-When the updater bumps a package it rewrites `TERMUX_PKG_VERSION`, deletes the
-`TERMUX_PKG_REVISION` line, refreshes `TERMUX_PKG_SHA256` from the new SRCURL,
-builds the package in Docker, and commits as
-`bump(<repo>/<pkg>): <version>`. Repo prefix matches the subdir: `main` for
-`packages/`, `x11` for `x11-packages/`, `root` for `root-packages/`.
+Use `scripts/bin/revbump foo` to edit a recipe. If a library's binary
+interface or its shared object name (SONAME) changes, find the programs and
+libraries linked to the old one. Rebuild the affected packages.
+`scripts/bin/revbump --dependencies foo` changes many recipes at once.
+Check which ones need a rebuild before using it and review the diff after.
+[libva example](https://github.com/termux/termux-packages/pull/33060#issuecomment-6526728954)
 
-## (a) Bump a package version
+## Automatic updates
 
-1. Read the package's `build.sh` and every patch in its folder first.
-2. Edit `TERMUX_PKG_VERSION` to the new version. Keep any `N:` epoch prefix.
-3. Delete the `TERMUX_PKG_REVISION=` line if present. A version bump resets it.
-4. Update `TERMUX_PKG_SRCURL` only if the URL pattern changed.
-5. Download the new archive and set `TERMUX_PKG_SHA256` from `sha256sum` on it.
-   No real hash without running `sha256sum` (see
-   [build-variables.md](build-variables.md)).
-6. Handle every patch. First check if upstream merged the fix: drop the patch
-   and renumber the rest. Otherwise redo the edits on the new source through the
-   savepatch loop in [patch-workflow.md](patch-workflow.md). When the new
-   version moved the code a patch's context lines depend on, rebase the fix
-   commits onto the new upstream tag with `git rebase --onto` (see
-   [complex-packages.md](complex-packages.md)).
-7. Diff the old and new upstream build config (`meson_options.txt`,
-   `CMakeLists.txt`, `configure.ac`) for new dependencies or renamed options;
-   adjust `TERMUX_PKG_DEPENDS` and `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`.
-8. Commit as `bump(<repo>/<pkg>): <new-version>` and hand the build to the user.
+The [scheduled workflow](https://github.com/termux/termux-packages/blob/master/.github/workflows/package_updates.yml)
+runs every six hours. It uses `scripts/bin/update-packages`. For new packages,
+enable updates with a line that reads `TERMUX_PKG_AUTO_UPDATE=true` when the
+updater can select the right release. If you set it to `false`, add a short
+comment explaining why. [Maintainer guidance](https://github.com/termux/termux-packages/pull/31009#discussion_r3791583551)
 
-## (b) Fix a failed auto-update
+The default method uses GitHub for `github.com` and GitLab for
+`/-/archive/` URLs except `gitlab.gnome.org`. Other URLs use Repology.
+Check [the update variables](build-variables.md#auto-update-variables) before
+overriding the defaults. Omit a tag setting if the default already chooses
+the correct release. [Vesktop review](https://github.com/termux/termux-packages/pull/32716#discussion_r4306698141)
 
-When a bumped build fails, the bot files an issue titled
-`Auto update failing for <pkg>` with labels `auto update failing` and `bot`,
-and skips the package while that issue stays open. The fix is a manual update
-PR: do scenario (a), fix whatever broke the build, and the
-`link_auto_update_issues.yml` workflow auto-links your PR to the open issue.
+Run `scripts/bin/check-auto-update packages/foo` from the fork. Check the
+result against upstream's stable releases. The `--enable` option edits
+`build.sh`. Check its diff. For versions based on commits or custom dates,
+verify the source by hand.
 
-To find what failed, read the build log attached to the issue, then triage with
-[porting-problems.md](porting-problems.md) and
-[complex-packages.md](complex-packages.md).
+## Fix a failed automatic update
 
-When the failure is wrong update metadata instead of a broken build (a bad tag
-regexp, a prerelease the filter missed), the fix touches only the
-`TERMUX_PKG_UPDATE_*` lines in `build.sh`. Mark these commits `[no ci]` so no
-rebuild runs, e.g. `fix(main/sqlcipher): ignore prerelease tags in auto-update
-[no ci]`.
+The bot skips a package while its `Auto update failing for <pkg>` issue
+is open. Read the attached log and identify the first error.
 
-To stop the bot from bumping a package at all, set
-`TERMUX_PKG_AUTO_UPDATE=false` in `build.sh`.
+- If the release is correct but the build fails, follow the version update
+  steps above. Read [common problems](porting-problems.md) and
+  [complex packages](complex-packages.md). The linking workflow connects
+  the manual update PR to the issue.
+- If the bot chose a prerelease or the wrong tag, correct the update
+  settings. Verify the filter against both a wanted and an unwanted tag.
+  Avoid changing the installed version just to fix a filter.
 
-## (c) Update a package you did not port
+## Changes that do not need a build
 
-Same as scenario (a), with extra research up front since the port is unfamiliar:
+Leave CI on for build and package changes. Do not automatically add
+`[no ci]` to updater fixes. It can hide errors. [Example failure](https://github.com/termux/termux-packages/pull/33686#issuecomment-7214242485)
 
-1. Read the existing `build.sh` header: deps, flags, `TERMUX_PKG_UPDATE_*`
-   tunables, subpackages.
-2. Read every patch in the folder and its description. Each is a solved problem
-   the bump may re-break.
-3. Read the upstream changelog or diff between the old and new tags for new
-   deps, removed options, and build system switches.
-4. Then follow scenario (a) from step 2.
-
-## (d) Fix without a version bump
-
-A rebuild of the same upstream version (a patch change, a config change, a
-relink against a newer shared library) adds or increments
-`TERMUX_PKG_REVISION` instead of touching `TERMUX_PKG_VERSION`:
-
-```bash
-TERMUX_PKG_REVISION=2
-```
-
-`scripts/bin/revbump <pkg>` does this edit for you, and
-`scripts/bin/revbump --dependencies <pkg>` revbumps every package that lists
-`<pkg>` in its dependencies. Commit as `fix(<repo>/<pkg>): ...` for fixes and
-`revbump(<repo>/<pkg>): for '<dep>' <version>` for dependency rebuilds.
-
-The next version bump deletes the `TERMUX_PKG_REVISION` line again.
+For metadata that can wait until the next build, such as a maintainer
+name change, leave the revision alone. To skip the build, put `%ci:no-build` on its own line in
+the last non-merge commit message. This applies to the whole change. It also
+skips the automatic update dry run, so leave it out if that check is needed.
+[Accepted change](https://github.com/termux/termux-packages/pull/34083#pullrequestreview-6314320654),
+[metadata example](https://github.com/termux/termux-packages/pull/32812#pullrequestreview-5594903377)
+and [workflow check](https://github.com/termux/termux-packages/blob/master/.github/workflows/package_updates.yml)
