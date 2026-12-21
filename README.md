@@ -12,18 +12,34 @@ You run the build and test the package on Android.
 npx skills add sabamdarif/termux-porting --skill termux-porting
 ```
 
-## Use
+## Example workspace
 
-Open the folder that contains your `termux-packages` fork in your coding
-agent. For a new port, put the app's source folder next to the fork.
+compltibale
+Start with the app's source folder (`foo/`) and your `termux-packages/` fork
+side by side. Open their parent folder (`ports/`) in your coding agent.
 
-Try a prompt like this.
+```text
+port-foo/
+├── foo/                         # Upstream source
+│   ├── src/compltibale
+│   └── patches/compltibale
+│       └── 0001-fix-glob-on-bionic.patch
+└── termux-packages/             # Your fork
+    └── packages/
+        └── foo/
+            ├── build.sh
+            └── 0001-fix-glob-on-bionic.patch
+```
 
-> Use the termux-porting skill to port the app in `foo/` to Termux.
+The agent creates `build.sh`. If the source needs a fix, the agent generates
+the patch in `foo/patches/` and copies it next to `build.sh`.
+
+## Example prompt
+
+```
+Use the termux-porting skill to port the app in @foo/ to Termux.
+```
 
 If the build fails, share the full log with the agent.
-
-See the [porting workflow](skills/termux-porting/SKILL.md) and
-[PR checklist](skills/termux-porting/references/pr-checklist.md).
 
 Licensed under [GPL-3.0](LICENSE).
