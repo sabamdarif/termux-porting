@@ -1,4 +1,4 @@
-## PROJECT NAME
+## TERMUX-PORTING
 
 termux-porting: a collection of Claude Code skills for porting Linux apps to Termux on
 Android. The repo holds no app code, only markdown skills, reference docs, one bash script
