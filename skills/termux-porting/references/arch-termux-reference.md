@@ -6,6 +6,12 @@ Start with the local Termux recipes from [Step 2](../SKILL.md#step-2-check-how-t
 Use distribution recipes to find options and dependencies, then check them
 against the selected upstream release.
 
+Check the source URL and tag before borrowing a patch or update rule.
+Distributions can package different forks under the same name. Compare
+the files installed by the distribution's `package()` functions with
+the [planned Termux outputs](pr-checklist.md#check-the-installed-files).
+[Source identity](https://github.com/termux/termux-packages/pull/26949#discussion_r2445751112)
+
 | Read                              | For                                                   |
 | --------------------------------- | ----------------------------------------------------- |
 | `build.sh` header                 | Dependencies, flags, version and source URL           |
@@ -41,8 +47,8 @@ or Ubuntu's source package.
 
 | PKGBUILD                            | Termux                                                                             | Notes                                                                                                 |
 | ----------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `url`                               | `TERMUX_PKG_HOMEPAGE`                                                              | copy                                                                                                  |
-| `pkgdesc`                           | `TERMUX_PKG_DESCRIPTION`                                                           | copy                                                                                                  |
+| `url`                               | `TERMUX_PKG_HOMEPAGE`                                                              | Verify the current project website.                                                                   |
+| `pkgdesc`                           | `TERMUX_PKG_DESCRIPTION`                                                           | Describe the components included in Termux.                                                           |
 | `license`                           | `TERMUX_PKG_LICENSE`                                                               | Check the [accepted license names](build-variables.md#package-build-script-variables-buildsh).        |
 | `pkgver`                            | `TERMUX_PKG_VERSION`                                                               | Check the Termux version format first.                                                                |
 | `pkgrel`                            | Ignore                                                                             | Termux counts its own [rebuilds](updating.md#rebuild-the-same-version).                               |

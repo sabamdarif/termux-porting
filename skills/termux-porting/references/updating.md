@@ -15,7 +15,10 @@ before choosing a fix. After the edit, return to
    for patches that no longer apply. Drop fixes already included in this
    release and check the remaining patches in order.
 4. Compare upstream's old and new build files and release notes. Update the
-   dependencies and options. For library changes, check
+   dependencies and options. Check consumers before removing a public
+   feature, even if upstream now disables it by default.
+   [libxml2 review](https://github.com/termux/termux-packages/pull/31621#pullrequestreview-5179380247)
+5. For library and language runtime changes, check
    [which packages need a rebuild](#rebuild-the-same-version).
 
 If the new version sorts below the installed one, check the
@@ -37,6 +40,25 @@ libraries linked to the old one. Rebuild the affected packages.
 `scripts/bin/revbump --dependencies foo` changes many recipes at once.
 Check which ones need a rebuild before using it and review the diff after.
 [libva example](https://github.com/termux/termux-packages/pull/33060#issuecomment-6526728954)
+
+Read any rebuild notes and SONAME checks in the recipe. If a guard fails,
+compare the old and new libraries before changing the expected filename.
+Include affected consumers in the update. For a language runtime, check
+modules installed into versioned directories as well as linked binaries.
+Subpackages built by the same recipe rebuild together.
+[SONAME guard](https://github.com/termux/termux-packages/pull/33556#discussion_r4657579382)
+and [Perl update](https://github.com/termux/termux-packages/pull/10876#pullrequestreview-995483593)
+
+## Moving files between packages
+
+When a split or rename transfers files, identify the last version that
+owned them. Check whether the receiving package needs versioned
+[`TERMUX_PKG_BREAKS` and `TERMUX_PKG_REPLACES`](build-variables.md#package-build-script-variables-buildsh)
+against the old owner. Test an upgrade with the old package installed.
+A dependency alone can still let dpkg unpack the new owner first and
+report a file collision.
+[File transfer](https://github.com/termux/termux-packages/pull/12716#discussion_r1010234859)
+and [unpack order](https://github.com/termux/termux-packages/pull/18735#discussion_r1435788544)
 
 ## Automatic updates
 

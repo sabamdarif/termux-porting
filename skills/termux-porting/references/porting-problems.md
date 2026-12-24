@@ -55,6 +55,14 @@ For older API levels, put the following code before the other includes in the ca
 
 ## Compiler and linker
 
+If a nested build produces host objects, inspect its compiler and linker
+commands. Pass the configured tools and flags through to subprojects.
+Use `$CXX` for C++ compilation and linking. Check the language standard
+for the selected release. Leave stripping to the builder, since
+`install -s` can invoke the host's strip tool on Android binaries.
+[Nested Makefile](https://github.com/termux/termux-packages/pull/33273#issuecomment-6948493963)
+and [stripping](https://github.com/termux/termux-packages/pull/12555#issuecomment-1291669114)
+
 **Math functions.** Check the toolchain, library search paths and link
 order before changing `-lm`. Only change the failing target.
 
@@ -84,6 +92,11 @@ If a program starts with a missing symbol error, check which library it
 actually loaded. Trace which dependency brought it in. Android and Termux
 can ship different libraries with the same name.
 
+Run `readelf -d` on the installed executable and the library that makes
+the failing call. Inspect `NEEDED` and `RUNPATH`. Libraries opened with
+`dlopen` can be absent from `NEEDED`, so test the feature that loads them.
+[Runtime path check](https://github.com/termux/termux-packages/pull/24052#issuecomment-2767661186)
+
 If an installed binary cannot find a library under `$TERMUX_PREFIX/lib`,
 check its runtime search path first. If the build dropped that path, fix
 the link step before adding `LD_LIBRARY_PATH` to a launcher. This check
@@ -102,6 +115,14 @@ for cases where an Android library pulls in a conflicting dependency.
 
 If CMake reports `Could NOT find Foo` or Meson's `dependency()` fails, check
 that pkg-config searches the target packages and that the dependency is installed.
+
+If a build works with locally built libraries but fails with prebuilt
+packages, compare the shipped headers, [static subpackages](build-variables.md#dependency-lists)
+and exported CMake targets. Fix a broken export in the library that
+installs it. For Python bindings, check that the interpreter used to run
+generators is a host program and the headers and libraries match the
+target Python. [Prebuilt dependencies](https://github.com/termux/termux-packages/pull/11426#issuecomment-1202645838)
+and [Python detection](https://github.com/termux/termux-packages/pull/11712#issuecomment-1238796479)
 
 Use the [matching pkg-config wrapper](build-functions.md#cross-compilation-helpers)
 when a build needs GLib or Wayland host tools. Check `PKG_CONFIG_LIBDIR`
@@ -135,6 +156,12 @@ constants from the target headers. Check for glibc-only flags such as
 `RTLD_BINDING_MASK` before using them.
 
 ## Android OS restrictions
+
+Before exposing a previously disabled system call, test the operation
+in an ordinary Termux process. Android's seccomp filter can terminate
+the process with `SIGSYS` instead of returning a permission error. For
+features that support root, check the privileged and unprivileged paths
+separately. [Python review](https://github.com/termux/termux-packages/pull/30310#discussion_r3468818527)
 
 If an operation fails on one device, check whether the program can test
 for support at runtime. For example, a terminal app can check whether the

@@ -18,6 +18,19 @@ package already provides the tool. For example, `glib-cross` provides
 [cross-compilation helpers](build-functions.md#cross-compilation-helpers)
 before adding a host build.
 
+Check whether the release already includes the generated files. A separate
+build directory can make a build system regenerate them. Use a host build
+only for tools that run on the host. Keep toolchain changes in the
+package's own build directory. Never run `sudo` or modify the shared NDK
+in a recipe. [Generation](https://github.com/termux/termux-packages/pull/12555#issuecomment-1290692655)
+and [toolchain isolation](https://github.com/termux/termux-packages/pull/10736#discussion_r878916685)
+
+The [host step](build-functions.md#choose-the-smallest-override) runs
+before ordinary patches. For a source fix needed by the host tool, use
+the [builder's pre-host patch step](https://github.com/termux/termux-packages/blob/master/scripts/build/termux_step_handle_host_build.sh).
+It applies `*.patch.beforehostbuild` to the shared source and substitutes
+only `@TERMUX_PREFIX@`. Check that the fix also works for the target.
+
 ```bash
 TERMUX_PKG_HOSTBUILD=true
 termux_step_host_build() {
@@ -102,10 +115,21 @@ upstream needs changes missing from the Termux version. Check for
 
 ## Autotools
 
+Check which files the recipe regenerates. When it runs `autoreconf`,
+patch the relevant `configure.ac`, `Makefile.am` or macro and verify the
+generated result. If it runs the shipped `configure` directly, a change
+to `configure.ac` alone has no effect. Skip edits to files the builder
+replaces, such as `config.guess` and `config.sub` by default.
+[Generated files](https://github.com/termux/termux-packages/pull/30310#issuecomment-4871059712)
+and [builder replacements](https://github.com/termux/termux-packages/pull/7903#discussion_r740036570)
+
 Read `config.log` when a test fails during cross-compilation. Only set a
 cache variable if you know the correct result for the target. For example,
 use `ac_cv_func_malloc_0_nonnull=yes` if the test cannot run on the host
 and you have verified that result for the target.
+If a link test misses a function, check whether the NDK provides it
+inline. Try the probe with the correct header and target API level.
+[ngIRCd review](https://github.com/termux/termux-packages/pull/7903#issuecomment-956070473)
 
 If libtool cannot build shared libraries, check `allow_undefined_flag`.
 [Patch the source macro](patch-workflow.md) if it is wrong. Regenerate
@@ -133,6 +157,11 @@ install the files under `$TERMUX_PREFIX` as follows.
 
 ## Rust
 
+For a standard Cargo binary, check whether the [default install step](build-functions.md#choose-the-smallest-override)
+can run `cargo install` in the directory containing `Cargo.toml`. Call
+`termux_setup_rust` before that step. Use a custom build like the example
+below when the package needs separate compilation and installation.
+
 Keep crate changes local to the package. Do not edit the shared Cargo cache.
 `cargo fetch` downloads crates into that cache. Editing them can break other
 packages. [tuicr review](https://github.com/termux/termux-packages/pull/31574#discussion_r3997833782)
@@ -158,21 +187,42 @@ termux_step_make_install() {
 
 ## Go
 
+If you bypass upstream's Makefile, preserve required generation steps and
+version flags. Archives lack `.git`. Supply the selected version and revision
+through upstream's variables or use a pinned Git source if it needs Git
+metadata. Check the installed command's version output.
+[Mangal review](https://github.com/termux/termux-packages/pull/11935#pullrequestreview-1109401114)
+
 Keep cgo enabled where possible. A fully static binary can work in one
 Termux installation and fail in the Google Play version. Check this before
 setting `CGO_ENABLED=0`. [Go review](https://github.com/termux/termux-packages/pull/30312#discussion_r3470480564)
 
 ```bash
-termux_step_make() {
+TERMUX_PKG_BUILD_IN_SRC=true
+
+termux_step_pre_configure() {
 	termux_setup_golang
-	export GOPATH="$TERMUX_PKG_BUILDDIR/go"
-	go build -v -o "$TERMUX_PKG_BUILDDIR/mybinary" ./cmd/mybinary
+}
+termux_step_make() {
+	go build -o mybinary ./cmd/mybinary
+}
+termux_step_make_install() {
+	install -Dm700 mybinary "$TERMUX_PREFIX/bin/mybinary"
 }
 ```
 
 - For CGo, use `export CGO_CFLAGS="$CFLAGS" CGO_LDFLAGS="$LDFLAGS" CGO_ENABLED=1`
 - If `os/user` needs `/etc/passwd`, try `os.Getenv("HOME")` or build with `-tags android`.
 - For DNS resolver issues, try `export GOFLAGS="-tags netgo"`
+
+## Haskell and Cabal
+
+Prefer versioned Hackage archives. If a dependency needs a fix, unpack
+the selected version locally, [apply the patch](termux-paths.md#applying-diff-files-manually)
+and register that directory under `packages:` in `cabal.project.local`.
+Check the build plan to confirm Cabal uses the patched copy. See
+[hledger](https://github.com/termux/termux-packages/blob/master/packages/hledger/build.sh)
+and the [dependency review](https://github.com/termux/termux-packages/pull/25265#issuecomment-3043368093).
 
 ## Python packages from PyPI
 
@@ -182,11 +232,17 @@ and try `pip install --no-build-isolation NAME` with those requirements
 installed. Check that the module imports or the command runs.
 [Thonny review](https://github.com/termux/termux-packages/pull/31371#discussion_r3882435523)
 
-If either method works, check the
-[Python dependency variables](build-variables.md#package-build-script-variables-buildsh)
-before adding a package. If both fail, record the errors. A very slow
+If both methods fail, record the errors. A very slow
 on-device build can also justify a separate recipe. Explain the cost in the
 PR, as in the [PyNaCl example](https://github.com/termux/termux-packages/pull/31448#discussion_r3921234021).
+
+Check which modules the host imports and which the app imports on Android.
+Use the [Python dependency variables](build-variables.md#package-build-script-variables-buildsh)
+for unmodified pip modules. Check the generated `postinst` before adding
+another pip invocation. For packages with distribution aliases, verify
+each installed `METADATA` file has the intended name.
+[Calibre](https://github.com/termux/termux-packages/pull/31561#discussion_r3961005191)
+and [OpenCV](https://github.com/termux/termux-packages/pull/32092#discussion_r4149383124)
 
 ## Python C/C++ extensions
 

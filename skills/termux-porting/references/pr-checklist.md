@@ -24,6 +24,15 @@ Flag any problem before spending time on an upstream submission.
 - Use `root-packages/` for packages that require root, permissive SELinux
   or custom firmware. Otherwise use `x11-packages/` for packages that
   require X11 or its GUI libraries, and `packages/` for the rest.
+  Check each dependency separately. An app that depends on an X11 package
+  belongs in X11. A library used by that app can stay in main if its own
+  dependencies allow it. [KPatience review](https://github.com/termux/termux-packages/pull/30055#discussion_r3384578121)
+- Check names against similar Termux packages and other distributions.
+  Avoid ambiguous names. For independently useful components, consider
+  [subpackages](build-variables.md#subpackage-variables-namesubpackagesh)
+  from one build or separate recipes for distinct upstream releases.
+  [Naming](https://github.com/termux/termux-packages/pull/10517#pullrequestreview-964204731)
+  and [component split](https://github.com/termux/termux-packages/pull/25265#pullrequestreview-2991154320)
 
 ## Check the recipe
 
@@ -31,11 +40,11 @@ Use the [build variables](build-variables.md#package-build-script-variables-buil
 and [build functions](build-functions.md#build-steps-you-can-override)
 that match the user's checkout.
 
-- Use a source URL tied to the selected release. Check each checksum and
-  license. Remove draft values. Use a license spelling accepted by
+- Check the [source URL](build-variables.md#versions-and-source-urls),
+  each checksum and the [license files](build-variables.md#licenses).
+  Remove draft values. Use a license spelling accepted by
   [the linter](https://github.com/termux/termux-packages/blob/master/scripts/lint-packages.sh).
-- List runtime dependencies in the package that uses them. Put tools or
-  libraries used only during compilation in the build dependencies. Leave
+- Check [build and runtime dependencies](build-variables.md#dependency-lists). Leave
   out standard tools the builder already provides, such as CMake and Ninja.
   [Build tools review](https://github.com/termux/termux-packages/pull/31540#discussion_r3952633436)
 - Sort each dependency list alphabetically. Check any
@@ -44,9 +53,12 @@ that match the user's checkout.
   plugin's runtime list. Keep any required host tools in the build list.
   [Ordering review](https://github.com/termux/termux-packages/pull/32312#discussion_r4187865159)
   and [Qt example](https://github.com/termux/termux-packages/pull/32411#discussion_r4477137344)
-- Keep the builder's default flags. Add compiler or linker flags only when
-  needed. Leave out options the builder already supplies, such as `--prefix`
-  and `--host`. Check that the chosen build system accepts every added option.
+- Keep build commands and module lists in prerequisite order. Sorting
+  them alphabetically can break a build.
+  [LWJGL review](https://github.com/termux/termux-packages/pull/33189#issuecomment-6660878781)
+- Check [configure options](build-variables.md#configure-options) and
+  preserve the builder's flags. Append only the compiler or linker flags
+  needed to fix a specific problem.
 - Check for files another package already installs. If both ship the same
   headers, use the packaged library or exclude the duplicate files.
   [Library conflict](https://github.com/termux/termux-packages/pull/31427#issuecomment-5490271055)
@@ -63,6 +75,11 @@ that match the user's checkout.
   and [Bash style](https://github.com/termux/termux-packages/pull/28486#discussion_r2814071067)
 - Use tabs for indentation in Termux recipes. Remove trailing spaces. End
   `build.sh` with one newline and leave its executable bit off.
+- Declare temporary variables local to their function, including loop
+  variables. Forward arguments with `"$@"` or a quoted array expansion.
+  Remove duplicate assignments, unused helpers, debug output and
+  commented-out experiments.
+  [Argument handling](https://github.com/termux/termux-packages/pull/27664#discussion_r2627811003)
 
 ## Lint the recipe
 
@@ -85,6 +102,14 @@ and check for untracked files. If a check fails, fix it or report the failure.
 
 ## Check the installed files
 
+- Inspect the new package and its subpackages. Compare the file list with
+  the previous release or a [distribution recipe](arch-termux-reference.md#compare-related-packages).
+  Check commands, libraries, headers and data. Use `file` to confirm the
+  target architecture and [architecture independence](build-variables.md#architecture-conditions).
+  Check `readelf -d` for linked libraries such as `libc++_shared.so` and
+  match them to the runtime dependencies of each output.
+  [Missing files](https://github.com/termux/termux-packages/pull/33273#issuecomment-6899042961)
+  and [C++ dependencies](https://github.com/termux/termux-packages/pull/11451#discussion_r939823999)
 - If a recipe creates hard links, test the install on Android. Use a
   symbolic link if the program works through it. Some apps find their
   resources relative to the real executable. Test that path too. In
@@ -104,7 +129,8 @@ and check for untracked files. If a check fails, fix it or report the failure.
   if a service cannot read its installed files.
 - When adding package conflicts or replacements, check which Termux
   packages and versions are actually affected. Explain the conflict.
-  Do not copy another distribution's list into the recipe.
+  Check [file ownership during upgrades](updating.md#moving-files-between-packages)
+  before copying relationships from another distribution.
   [Bazel review](https://github.com/termux/termux-packages/pull/31646#discussion_r3999943881)
 
 ## Test before opening the PR
@@ -114,6 +140,14 @@ feature or reproduce the original bug. For a library, test a program that
 uses it. For a [change that needs no build](updating.md#changes-that-do-not-need-a-build),
 verify the metadata or the release selected by the updater.
 
+Confirm the user installed the current build. Check the version and
+run the affected feature in a clean installation when old files might
+hide omissions. For [package manager scripts](build-functions.md#package-manager-scripts),
+check install, upgrade and removal in each affected format. Report cross-build,
+on-device build and device runtime results separately.
+[Clean install](https://github.com/termux/termux-packages/pull/23166#discussion_r1978411095)
+and [build modes](https://github.com/termux/termux-packages/pull/25265#issuecomment-3044584576)
+
 Record the commands, architecture where relevant, and results. List untested
 cases. Never claim a test passed based on a planned command.
 
@@ -121,8 +155,11 @@ cases. Never claim a test passed based on a planned command.
 
 ## Git permissions
 
-Keep one commit per package in the PR, with dependencies first.
-[Two-package review](https://github.com/termux/termux-packages/pull/33204#pullrequestreview-5807690727)
+Keep [one commit per package](https://github.com/termux/termux-packages/pull/33204#pullrequestreview-5807690727),
+dependencies first. Prefer one PR for a new app and its
+[required libraries](https://github.com/termux/termux-packages/pull/11710#issuecomment-1228544241).
+Keep unrelated work separate. A single mechanical cleanup across many
+recipes can use one [tree-wide commit](https://github.com/termux/termux-packages/pull/31910#pullrequestreview-5331844467).
 
 - **Fix only.** Leave edits uncommitted and unstaged. Preserve anything
   the user already staged. This includes fixes after failed builds and
@@ -147,6 +184,9 @@ Keep one commit per package in the PR, with dependencies first.
 
 Apply these rules when drafting a message or making an authorized commit.
 
+- Check the author for placeholder values and the scope against the
+  package directory. Keep the user's identity and Git settings intact.
+  [Author review](https://github.com/termux/termux-packages/pull/23166#pullrequestreview-2613236401)
 - Use the [recommended commit format](https://github.com/termux/termux-packages/blob/master/CONTRIBUTING.md#commit-guidelines).
   Use `main`, `x11` or `root` for the repository. Examples include
   `addpkg(main/foo): command-line image viewer`, `bump(x11/foo): 2.1`
@@ -178,6 +218,10 @@ Follow [Git permissions](#git-permissions) before rewriting history.
 
 Explain what changed, why, and how the user tested it. Link the related issue
 and any fixes taken from upstream. Mention disabled features and known limits.
+For review replies, give the contributor a short summary of the change
+and the evidence so they can respond in their own words.
+[Reviewer feedback](https://github.com/termux/termux-packages/pull/31981#discussion_r4108619422)
+
 For a fork PR, remind the user that Termux requests
 [Allow edits by maintainers](https://github.com/termux/termux-packages/blob/master/.github/workflows/lint_pr.yml).
 Leave that permission choice to the user.

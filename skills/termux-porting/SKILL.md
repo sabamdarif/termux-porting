@@ -45,20 +45,20 @@ for one. Push only when the user explicitly asks to push.
 
 ## References
 
-| Read this                                            | When                                                                                        |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [PR checklist](references/pr-checklist.md)           | Before choosing a new package and before submitting any change                              |
-| [Arch packages](references/arch-termux-reference.md) | When starting a port or reading a PKGBUILD                                                  |
-| [Build variables](references/build-variables.md)     | Before writing or editing a recipe                                                          |
-| [Build functions](references/build-functions.md)     | Before choosing build steps or setup helpers                                                |
-| [Termux paths](references/termux-paths.md)           | When checking paths or choosing a patch type                                                |
-| [Patch workflow](references/patch-workflow.md)       | Before creating or changing any patch                                                       |
-| [Updates and fixes](references/updating.md)          | For version changes, rebuilds and automatic updates                                         |
-| [Common problems](references/porting-problems.md)    | When a build or installed program fails                                                     |
-| [Complex packages](references/complex-packages.md)   | On the first build failure or when dealing with host tools, bundled libraries or API levels |
-| [Qt](references/qt-porting.md)                       | For Qt, KDE or KDE Frameworks                                                               |
-| [GIR](references/gir.md)                             | For GObject introspection, `.gir` or `.typelib` files                                       |
-| [Electron](references/electron-packages.md)          | For Electron or Chromium                                                                    |
+| Read this                                            | When                                                                                |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [PR checklist](references/pr-checklist.md)           | Before choosing a new package and before submitting any change                      |
+| [Arch packages](references/arch-termux-reference.md) | When starting a port or reading a PKGBUILD                                          |
+| [Build variables](references/build-variables.md)     | Before writing or editing a recipe                                                  |
+| [Build functions](references/build-functions.md)     | Before choosing build steps or setup helpers                                        |
+| [Termux paths](references/termux-paths.md)           | When checking paths or choosing a patch type                                        |
+| [Patch workflow](references/patch-workflow.md)       | Before creating or changing any patch                                               |
+| [Updates and fixes](references/updating.md)          | For version changes, rebuilds and automatic updates                                 |
+| [Common problems](references/porting-problems.md)    | When a build or installed program fails                                             |
+| [Complex packages](references/complex-packages.md)   | First failure, host tools, bundled libraries, API levels, Go, Rust, Python or Cabal |
+| [Qt](references/qt-porting.md)                       | For Qt, KDE or KDE Frameworks                                                       |
+| [GIR](references/gir.md)                             | For GObject introspection, `.gir` or `.typelib` files                               |
+| [Electron](references/electron-packages.md)          | For Electron or Chromium                                                            |
 
 ## Flow A. Port a new package
 
@@ -109,7 +109,8 @@ Then read the [Arch guide](references/arch-termux-reference.md),
 Start with upstream's requirements. Compare them with Arch's `depends` and
 `makedepends` when available.
 Check each [Termux package name](references/arch-termux-reference.md#package-names).
-Include subpackages. Separate build tools from libraries the app needs at runtime.
+Classify [build and runtime dependencies](references/build-variables.md#dependency-lists)
+for each package and subpackage.
 
 Show the user which packages depend on each other. Mark each dependency as
 available, disabled or missing. Check why a package was disabled before
@@ -121,8 +122,8 @@ Flow A for each missing package. Finish the dependencies first.
 Start with the homepage, description, license, maintainer, version, source
 URL and checksum in the [variable guide](references/build-variables.md#package-build-script-variables-buildsh).
 If a PKGBUILD exists, [map its fields](references/arch-termux-reference.md#pkgbuild-fields-in-buildsh).
-Use the [default build steps](references/build-functions.md#build-steps-you-can-override)
-where possible. Check the [recipe rules](references/pr-checklist.md#check-the-recipe)
+Check the [default build steps](references/build-functions.md#choose-the-smallest-override)
+before defining a hook. Check the [recipe rules](references/pr-checklist.md#check-the-recipe)
 as you write.
 
 ### Step 5. Check paths and patch the source
@@ -166,7 +167,9 @@ Ask for the full log if the build fails. End the turn and wait.
 ## Flow B. Update or fix a package
 
 Follow [updates and fixes](references/updating.md) to choose between a
-version change, a rebuild and a change that needs no build. Use Step 5
-for source fixes. Run Step 6 for every package change. Use Steps 7 and 8
+version change, a rebuild and a change that needs no build. Apply the
+[recipe checks in Step 4](#step-4-write-the-recipe) to changed variables
+and hooks. Use Step 5 for source fixes. Run Step 6 for every package
+change. Use Steps 7 and 8
 only when a build is needed. Otherwise, go straight to the
 [PR checks](references/pr-checklist.md#test-before-opening-the-pr).

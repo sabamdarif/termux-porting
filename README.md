@@ -18,13 +18,14 @@ compltibale
 Start with the app's source folder (`foo/`) and your `termux-packages/` fork
 side by side. Open their parent folder (`ports/`) in your coding agent.
 
+> It's not a heard requirement you can give the git repo URL, source archive link
+> or just tell the package name if it's a well known package
+
 ```text
 port-foo/
 ├── foo/                         # Upstream source
-│   ├── src/compltibale
-│   └── patches/compltibale
-│       └── 0001-fix-glob-on-bionic.patch
-└── termux-packages/             # Your fork
+│   └── patches/                 # will be created by the agent
+└── termux-packages/             # Your fork of termux-packages
     └── packages/
         └── foo/
             ├── build.sh
