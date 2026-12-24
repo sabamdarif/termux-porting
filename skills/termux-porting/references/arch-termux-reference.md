@@ -29,13 +29,24 @@ the [planned Termux outputs](pr-checklist.md#check-the-installed-files).
 | AUR              | `aur.archlinux.org/packages/<pkg>/`                        |
 | Source + patches | `gitlab.archlinux.org/archlinux/packaging/packages/<pkg>/` |
 
-From the workspace root, replace `foo` with the Arch package name.
-Try the official recipe first. Use the AUR command only if needed.
+Read PKGBUILDs and their patches as plain text. Never run, source or
+evaluate a PKGBUILD. Check the source URL, tag, dependencies, build
+options and proposed fixes against the upstream release before using
+them in `build.sh`. Never copy shell commands from a PKGBUILD into the recipe.
+
+From the workspace root, try the official recipe first. Replace `foo`
+with the Arch package base name.
 
 ```sh
 pkg=foo
 curl -fLo "PKGBUILD-$pkg" "https://gitlab.archlinux.org/archlinux/packaging/packages/$pkg/-/raw/main/PKGBUILD"
-# AUR fallback
+```
+
+If Arch has no official recipe, check the AUR. Replace `foo` with the
+AUR package base name.
+
+```sh
+pkg=foo
 curl -fLo "PKGBUILD-$pkg" "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=$pkg"
 ```
 
