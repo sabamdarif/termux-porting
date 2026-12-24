@@ -1,5 +1,4 @@
 #!/bin/sh
-# Checks staged changes and, if supplied, the commit message.
 
 set -u
 
