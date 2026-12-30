@@ -38,13 +38,10 @@ message. Read the code that uses it. Check similar Termux packages and
   before patching. Supply a missing generator or module when possible.
   Verify the failing code runs with the chosen options. Avoid adding
   switches the build never sets or replacing an entire upstream build file.
-  [KPatience review](https://github.com/termux/termux-packages/pull/30055#discussion_r3369544110)
 - For a fix from another distribution, check its current patch series
   against this release. Keep the order of dependent fixes. Record the
   original author and source URL for each borrowed patch in its description.
   Keep Termux-specific changes separate.
-  [Series review](https://github.com/termux/termux-packages/pull/26949#discussion_r2446627981)
-  and [attribution](https://github.com/termux/termux-packages/pull/33273#issuecomment-7056786329)
 - Change only the lines needed for the fix. Leave unrelated formatting
   and existing comments alone. Do not add comments above, beside or below
   the change to explain it.
@@ -54,11 +51,9 @@ message. Read the code that uses it. Check similar Termux packages and
   only if smaller fixes would be impractical to maintain.
 - Use [Termux placeholders](termux-paths.md#placeholders-in-patch-files) for
   paths. Do not hardcode `com.termux`.
-  [Path review](https://github.com/termux/termux-packages/pull/31636#discussion_r4000899020)
 - Use a short subject for the patch filename. Leave the description empty
   if the fix is clear. Otherwise explain what fails and why the fix works.
   For a backport, include the upstream URL and author credit.
-  [Backport example](https://github.com/termux/termux-packages/pull/31682#discussion_r4019730297)
 
 ## Generate and copy the patch
 
@@ -123,13 +118,10 @@ Check the order against existing files in the destination. Keep numbered
 patches consecutive, including after you drop a patch. If parallel
 versions deliberately share patch numbers, preserve the correspondence
 and check both series.
-[Numbering review](https://github.com/termux/termux-packages/pull/32312#discussion_r4187851577)
-and [parallel versions](https://github.com/termux/termux-packages/pull/28486#discussion_r2814208796)
 
 Before linking to a patch in another package, check whether both projects
 update the same code together. If they update separately, a change in one
 can break the other. Check both packages when changing a shared patch.
-[Thunderbird discussion](https://github.com/termux/termux-packages/pull/31806#discussion_r4086674327)
 
 For files that appear later in the build, follow the
 [manual patch instructions](termux-paths.md#applying-diff-files-manually).

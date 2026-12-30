@@ -10,7 +10,6 @@ Check the source URL and tag before borrowing a patch or update rule.
 Distributions can package different forks under the same name. Compare
 the files installed by the distribution's `package()` functions with
 the [planned Termux outputs](pr-checklist.md#check-the-installed-files).
-[Source identity](https://github.com/termux/termux-packages/pull/26949#discussion_r2445751112)
 
 | Read                              | For                                                   |
 | --------------------------------- | ----------------------------------------------------- |
@@ -76,11 +75,12 @@ or Ubuntu's source package.
 ## Package names
 
 Search the fork for the package, its subpackages and any alternate names.
-For example, Arch's `glib2` is `glib` in Termux.
+Replace `foo` with a distinctive part of the dependency name.
 
 ```sh
 cd termux-packages
-git ls-files '*/glib/build.sh' '*/*.subpackage.sh' | grep -i glib
+name=foo
+git ls-files '*/build.sh' '*/*.subpackage.sh' | grep -iF -- "$name"
 ```
 
 Check `TERMUX_PKG_PROVIDES` too. Follow the
@@ -135,47 +135,31 @@ TERMUX_PKG_SRCURL="git+https://github.com/upstream/foo"
 TERMUX_PKG_GIT_BRANCH="${TERMUX_PKG_VERSION}"
 ```
 
-## Example: `gedit`
+## Mapping a Meson project with GIR
 
-Here is a shorter version of the Arch recipe.
+Suppose a project uses a Git tag and builds introspection data. Its
+PKGBUILD lists a runtime library and several build tools.
 
 ```bash
-pkgname=gedit
-pkgver=50.0
-url="https://gedit-technology.github.io/apps/gedit/"
-license=('GPL-2.0-or-later')
-depends=(glib2 gtk3 cairo pango libpeas gsettings-desktop-schemas gspell
-         libgedit-amtk libgedit-gfls libgedit-gtksourceview libgedit-tepl)
+pkgname=foo
+pkgver=1.2.3
+depends=(bar)
 makedepends=(gobject-introspection git meson)
-source=("git+https://gitlab.gnome.org/World/gedit/gedit#tag=$pkgver")
-build() { meson setup --prefix=/usr -Dgtk_doc=false -Drequire_all_tests=false; }
+source=("git+https://example.org/upstream/foo#tag=$pkgver")
 ```
 
-The Termux recipe can look like this.
+Check what the installed files need. In this example, the Termux package
+for `bar` is `libbar`, and the app loads introspection data at runtime.
+The builder already provides Git and Meson. The relevant parts of
+`build.sh` are below.
 
 ```bash
-TERMUX_PKG_HOMEPAGE="https://gedit-technology.github.io/apps/gedit/"
-TERMUX_PKG_DESCRIPTION="Text editor for GNOME"
-TERMUX_PKG_LICENSE="GPL-2.0-or-later"
-TERMUX_PKG_MAINTAINER="@termux"
-TERMUX_PKG_VERSION="50.0"
-TERMUX_PKG_SRCURL="git+https://gitlab.gnome.org/World/gedit/gedit"
+TERMUX_PKG_VERSION="1.2.3"
+TERMUX_PKG_SRCURL="git+https://example.org/upstream/foo"
 TERMUX_PKG_GIT_BRANCH="${TERMUX_PKG_VERSION}"
-TERMUX_PKG_AUTO_UPDATE=true
-TERMUX_PKG_DEPENDS="gdk-pixbuf, glib, gobject-introspection, gsettings-desktop-schemas, gspell, gtk3, libcairo, libgedit-amtk, libgedit-gfls, libgedit-gtksourceview, libgedit-tepl, libpeas, pango"
+TERMUX_PKG_DEPENDS="gobject-introspection, libbar"
 TERMUX_PKG_BUILD_DEPENDS="g-ir-scanner, glib-cross"
-TERMUX_PKG_VERSIONED_GIR=false
-TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
--Dgtk_doc=false
--Drequire_all_tests=false
-"
-termux_step_pre_configure() {
-	termux_setup_gir
-	termux_setup_glib_cross_pkg_config_wrapper
-}
 ```
 
-In Termux, `glib2` is `glib` and `cairo` is `libcairo`. The build uses host
-`g-ir-scanner` and keeps `gobject-introspection` as a runtime dependency.
-`glib-cross` provides the cross-compilation pkg-config wrapper. Git and Meson
-are available in the build environment. See [gir.md](gir.md) for GIR settings.
+Follow the [GIR setup](gir.md#gir-setup-in-buildsh) for the host tools
+and the package's XML directory layout.

@@ -36,14 +36,13 @@ Forks of the Termux app replace `com.termux` with their own package name. Use th
 Check configuration templates, helper scripts and dependencies for
 fallback paths. Preserve user settings such as `XDG_CONFIG_DIRS` and fix
 the Linux default, for example `/etc/xdg` becomes `@TERMUX_PREFIX@/etc/xdg`.
-Avoid shared storage as a default since users may lack access.
-[XDG review](https://github.com/termux/termux-packages/pull/12092#discussion_r979215889)
-and [storage review](https://github.com/termux/termux-packages/pull/16129#discussion_r1164270306)
+Avoid shared storage as a default since users may lack access. Keep app
+data out of `$HOME/storage`. Running `termux-setup-storage` can replace
+that directory.
 
 If a program needs a default editor, respect the user's `$EDITOR`. When it
 is unset, use `@TERMUX_PREFIX@/bin/editor` in the patch so Termux can choose
 the installed default editor.
-[Espanso review](https://github.com/termux/termux-packages/pull/33842#discussion_r4813148181)
 
 ## Placeholders in patch files
 
@@ -73,7 +72,6 @@ for the order and the placeholders it replaces.
 The builder does not expand patch placeholders in a shell here-document
 in `build.sh`. Use shell variables such as `$TERMUX_PREFIX` where the shell
 expands them, or replace the placeholders explicitly.
-[Here-document review](https://github.com/termux/termux-packages/pull/30664#discussion_r3630245147)
 
 For launchers and [service scripts](build-variables.md#package-build-script-variables-buildsh),
 expand builder paths such as `$TERMUX_PREFIX` during the build. Leave
@@ -82,8 +80,6 @@ here-document, write `exec "$TERMUX_PREFIX/lib/foo/foo" "\$@"`.
 Use `<<-` with tabs to indent the body. When moving the body into a
 standalone script, remove escapes that only delayed shell expansion.
 Check the result for host paths and unexpanded build variables.
-[Launcher and service review](https://github.com/termux/termux-packages/pull/23166#discussion_r1977892239)
-and [standalone scripts](https://github.com/termux/termux-packages/pull/20579#discussion_r1645520965)
 
 ## Applying `.diff` files manually
 
@@ -93,35 +89,33 @@ copy it to the package directory with a `.diff` extension. The normal patch
 step skips these files. Expand the placeholders and apply the patch in
 the appropriate `build.sh` function. Pipe substitutions into `patch`
 so the checked-in file stays unchanged.
-[Lua language server review](https://github.com/termux/termux-packages/pull/7869#discussion_r737786464)
 
-`packages/ruby/tool-rbinstall.rb.diff` needs the Ruby API version, which has no standard placeholder.
+This example expands the target [Android API level](build-variables.md#package-build-script-variables-buildsh)
+and prefix. Replace `foo.diff` with the generated filename.
 
 ```bash
 sed -e "s|@TERMUX_PREFIX@|${TERMUX_PREFIX}|g" \
-	-e "s|@RUBY_API_VERSION@|${_RUBY_API_VERSION}|g" \
-	"$TERMUX_PKG_BUILDER_DIR/tool-rbinstall.rb.diff" \
-	| patch --silent -p1
+    -e "s|@TERMUX_PKG_API_LEVEL@|${TERMUX_PKG_API_LEVEL}|g" \
+    "$TERMUX_PKG_BUILDER_DIR/foo.diff" \
+    | patch --silent -p1 -d "$TERMUX_PKG_SRCDIR"
 ```
 
-`packages/python/hardcode-android-api-level.diff` uses a custom
-`@TERMUX_PKG_API_LEVEL@` placeholder. Its build script applies the patch in
-`termux_step_post_get_source`.
-`x11-packages/zed/` loops over `*.vendor.diff` files in its `build.sh` the same
-way.
+For a language runtime's API version, use the version from the target
+build. For `@TERMUX_PYTHON_HOME@`, use the
+[Python library directory](build-variables.md#reserved-internal-variables).
+Append `/site-packages` only for modules installed there.
 
-The patch step does not expand `@TERMUX_PYTHON_HOME@`. Replace it with
-the [Python library directory](build-variables.md#reserved-internal-variables).
-Append `/site-packages` only for modules installed there. For example, `x11-packages/cinnamon/build.sh` applies
-`fix-user-paths.diff` in `termux_step_pre_configure`.
+Apply patches once the files exist and before the build reads them.
+For example, if `termux_step_post_get_source` vendors dependencies into
+the source tree, apply the patches there after vendoring. Check that
+each patch path matches the directory layout after `-p1` strips the
+first component.
 
 ```bash
-patch="$TERMUX_PKG_BUILDER_DIR/fix-user-paths.diff"
-echo "Applying patch: $(basename "$patch")"
-test -f "$patch" && sed \
-	-e "s%\@TERMUX_PREFIX\@%${TERMUX_PREFIX}%g" \
-	-e "s%\@TERMUX_PYTHON_HOME\@%${TERMUX_PYTHON_HOME}%g" \
-	"$patch" | patch --silent -p1 -d"$TERMUX_PKG_SRCDIR"
+for patch_file in "$TERMUX_PKG_BUILDER_DIR"/*.vendor.diff; do
+    [ -f "$patch_file" ] || continue
+    patch --silent -p1 -d "$TERMUX_PKG_SRCDIR" < "$patch_file"
+done
 ```
 
 ## Python paths

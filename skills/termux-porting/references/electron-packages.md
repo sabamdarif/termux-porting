@@ -34,7 +34,6 @@ Check which of these packages and helpers are available for that version.
   `TERMUX_PKG_EXCLUDED_ARCHES="i686"`.
 - Do not disable on-device builds just because the app uses Electron.
   Check whether the build can damage another package's files.
-  [Vesktop review](https://github.com/termux/termux-packages/pull/32716#discussion_r4490715942)
 
 `TERMUX_PKG_EXCLUDED_ARCHES` and its default are in
 [build variables](build-variables.md#package-build-script-variables-buildsh).
@@ -83,8 +82,7 @@ the build output includes all runtime dependencies. Keep any additional
 
 ### `node-gyp` native addons
 
-These apps use native Node C or C++ modules (`node-keytar`, `sqlite3`,
-`better-sqlite3`, desktop integration libraries).
+Look for native Node modules with a `binding.gyp` file.
 
 Cross-compile each addon with `node-gyp rebuild`. Pass
 `--arch="${NPM_CONFIG_ARCH}"` and `--nodedir="${npm_config_nodedir}"`. The
@@ -224,7 +222,7 @@ Replace `@TERMUX_PREFIX@` in the launcher when you install it. The
 ### The `.desktop` file
 
 Use the upstream `.desktop` file if one exists. Expand any placeholders
-when you install it, as in `x11-packages/code-oss/build.sh`.
+when you install it.
 
 ```bash
 sed "s|@@NAME@@|<pkg>|g

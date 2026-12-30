@@ -49,7 +49,6 @@ For Qt5 and KF5 packages, replace `qt6` with `qt5` in the install directories an
   Follow the [GIR setup](gir.md#gir-setup-in-buildsh) if it uses introspection.
 - For a new KDE app, check whether `kde-applications` should depend on it.
   Follow the existing metapackage structure.
-  [KPatience review](https://github.com/termux/termux-packages/pull/30055#issuecomment-4670476724)
 
 ## Source URLs
 

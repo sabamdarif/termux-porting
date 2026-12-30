@@ -17,7 +17,6 @@ before choosing a fix. After the edit, return to
 4. Compare upstream's old and new build files and release notes. Update the
    dependencies and options. Check consumers before removing a public
    feature, even if upstream now disables it by default.
-   [libxml2 review](https://github.com/termux/termux-packages/pull/31621#pullrequestreview-5179380247)
 5. For library and language runtime changes, check
    [which packages need a rebuild](#rebuild-the-same-version).
 
@@ -32,22 +31,29 @@ If a fix changes the package users install, keep the version. Add
 `TERMUX_PKG_REVISION=1` right below the version or increase the existing
 revision by one. This includes source fixes, changes to compiled features and
 relinking against a new library. Check the revision on current `master`.
-[Build configuration review](https://github.com/termux/termux-packages/pull/33388#pullrequestreview-5912989828)
 
-Use `scripts/bin/revbump foo` to edit a recipe. If a library's binary
-interface or its shared object name (SONAME) changes, find the programs and
-libraries linked to the old one. Rebuild the affected packages.
-`scripts/bin/revbump --dependencies foo` changes many recipes at once.
-Check which ones need a rebuild before using it and review the diff after.
-[libva example](https://github.com/termux/termux-packages/pull/33060#issuecomment-6526728954)
+Use `scripts/bin/revbump foo` to bump one recipe. Subpackages built by
+the same recipe rebuild together.
 
-Read any rebuild notes and SONAME checks in the recipe. If a guard fails,
-compare the old and new libraries before changing the expected filename.
-Include affected consumers in the update. For a language runtime, check
-modules installed into versioned directories as well as linked binaries.
-Subpackages built by the same recipe rebuild together.
-[SONAME guard](https://github.com/termux/termux-packages/pull/33556#discussion_r4657579382)
-and [Perl update](https://github.com/termux/termux-packages/pull/10876#pullrequestreview-995483593)
+### Rebuild reverse dependencies
+
+If a library's binary interface or shared object name (SONAME) changes,
+rebuild the programs and libraries that use it. This includes enabling a
+[version suffix in Meson](build-functions.md#meson-libraries) without
+changing the upstream version.
+
+1. Read the recipe's rebuild notes. If a SONAME check fails, compare the
+   old and new libraries with `readelf -d` before updating the check.
+2. Find the reverse dependencies in the checkout. Use `readelf -d` on
+   their binaries to find `NEEDED` entries for the old SONAME. Check for
+   names passed to `dlopen` too.
+   For a language runtime, also check modules in versioned directories.
+3. Include the affected recipes in the same update. Bump the revision
+   of each one whose version stays the same. Use
+   `scripts/bin/revbump --dependencies foo` only if its scope matches
+   the rebuild list. Review the diff.
+4. After the user rebuilds the library and its consumers, verify that
+   each relinked binary names the new SONAME. Test a feature that loads it.
 
 ## Moving files between packages
 
@@ -57,8 +63,6 @@ owned them. Check whether the receiving package needs versioned
 against the old owner. Test an upgrade with the old package installed.
 A dependency alone can still let dpkg unpack the new owner first and
 report a file collision.
-[File transfer](https://github.com/termux/termux-packages/pull/12716#discussion_r1010234859)
-and [unpack order](https://github.com/termux/termux-packages/pull/18735#discussion_r1435788544)
 
 ## Automatic updates
 
@@ -66,13 +70,13 @@ The [scheduled workflow](https://github.com/termux/termux-packages/blob/master/.
 runs every six hours. It uses `scripts/bin/update-packages`. For new packages,
 enable updates with a line that reads `TERMUX_PKG_AUTO_UPDATE=true` when the
 updater can select the right release. If you set it to `false`, add a short
-comment explaining why. [Maintainer guidance](https://github.com/termux/termux-packages/pull/31009#discussion_r3791583551)
+comment explaining why.
 
 The default method uses GitHub for `github.com` and GitLab for
 `/-/archive/` URLs except `gitlab.gnome.org`. Other URLs use Repology.
 Check [the update variables](build-variables.md#auto-update-variables) before
 overriding the defaults. Omit a tag setting if the default already chooses
-the correct release. [Vesktop review](https://github.com/termux/termux-packages/pull/32716#discussion_r4306698141)
+the correct release.
 
 Run `scripts/bin/check-auto-update packages/foo` from the fork. Check the
 result against upstream's stable releases. The `--enable` option edits
@@ -103,7 +107,7 @@ the diagnosis against the local recipe and upstream release before editing.
 ## Changes that do not need a build
 
 Leave CI on for build and package changes. Do not automatically add
-`[no ci]` to updater fixes. It can hide errors. [Example failure](https://github.com/termux/termux-packages/pull/33686#issuecomment-7214242485)
+`[no ci]` to updater fixes. It can hide errors.
 
 For metadata that can wait until the next build, such as a maintainer
 name change, leave the revision alone. To skip the build, suggest
@@ -111,6 +115,3 @@ name change, leave the revision alone. To skip the build, suggest
 Follow [Git permissions](pr-checklist.md#git-permissions) before changing
 any commit. This tag applies to the whole change. It also
 skips the automatic update dry run, so leave it out if that check is needed.
-[Accepted change](https://github.com/termux/termux-packages/pull/34083#pullrequestreview-6314320654),
-[metadata example](https://github.com/termux/termux-packages/pull/32812#pullrequestreview-5594903377)
-and [workflow check](https://github.com/termux/termux-packages/blob/master/.github/workflows/package_updates.yml)

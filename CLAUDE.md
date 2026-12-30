@@ -11,6 +11,10 @@ apply to porting tasks in the user's package workspace.
 - Keep the main skill concise. Put detailed instructions in
   `skills/termux-porting/references/` and update the skill's gates, reference
   tables and cross-references when adding, renaming or removing a reference.
+- Write self-contained guidance. When a package review reveals a useful fix,
+  explain when it applies, how to make the change and how to verify it.
+  Use `foo` or `<pkg>` for the package being ported. Omit package-specific
+  names and links to recipes, patches, diffs, issues, PRs and review comments.
 - Document build variables, functions and defaults in `build-variables.md` and
   `build-functions.md`. Link to the relevant sections from other references.
 - Keep `skills/termux-porting/scripts/savepatch` and

@@ -78,14 +78,14 @@ Read the license texts for this release, including code copied into the
 package. Check each component when a project ships separately licensed
 tools. Use one comma-separated string for `TERMUX_PKG_LICENSE`, such as
 `"Apache-2.0, LGPL-2.1-or-later"`. Use `custom` for an unlisted license
-and ship its text. [JNA](https://github.com/termux/termux-packages/pull/33273#discussion_r4508014121)
-and [copied code](https://github.com/termux/termux-packages/pull/5637#discussion_r464113551)
+and ship its text. If a patch copies code with its own license, include
+that license in the list and ship any required notice from the source
+header with the package.
 
 Omit `TERMUX_PKG_LICENSE_FILE` when the installer already finds everything.
 An explicit list replaces automatic detection. Include **all** required
 files, including package-specific copyright notices. For example,
 `"COPYING, COPYING.MPL, COPYING.Unicode"` preserves three separate texts.
-[Multiple licenses](https://github.com/termux/termux-packages/pull/31611#discussion_r3991336002)
 
 ## Versions and source URLs
 
@@ -93,22 +93,19 @@ Prefer a stable release. Use digits, letters, dots, plus signs and
 hyphens after the initial digit. Reserve `:` for an epoch and leave the
 epoch out of the URL. For a Git snapshot, include the commit date as
 `YYYY.MM.DD` or `YYYYMMDD`. Pin the source with `TERMUX_PKG_GIT_COMMIT` and a
-branch containing it, or put the commit hash in the archive URL.
-[Snapshot review](https://github.com/termux/termux-packages/pull/14278#discussion_r1059792021)
+branch containing it, or put the commit hash in the archive URL. A private
+variable such as `_COMMIT` has no effect unless the recipe uses it.
 
 For a required prerelease, dpkg sorts `2.0~rc1` before `2.0`. Check with
 `dpkg --compare-versions '2.0~rc1' lt '2.0'`. For Pacman, check the
 generated versions separately with `vercmp`. It can sort the same
 prerelease after the stable version. Flag any upgrade that would fail.
-[Prerelease review](https://github.com/termux/termux-packages/pull/28772#discussion_r2899690588)
 
 Derive the upstream spelling in the quoted URL. For example, use
 `${TERMUX_PKG_VERSION%.*}` for the `1.2` directory of version `1.2.3`,
 or `${TERMUX_PKG_VERSION/\~/-}` for the tag suffix `2.0-rc1`.
 Avoid a global variable for a single substitution. Check the resulting
 URL and [updater](updating.md#automatic-updates).
-[Dolphin](https://github.com/termux/termux-packages/pull/27735#discussion_r2645758513)
-and [prerelease tags](https://github.com/termux/termux-packages/pull/28772#discussion_r2899882768)
 
 ## Dependency lists
 
@@ -118,17 +115,15 @@ Check each output separately, including [subpackages](#subpackage-variables-name
 - Put linked shared libraries and required runtime commands in
   `TERMUX_PKG_DEPENDS`. These packages are already available during the
   build. Avoid duplicating them in `TERMUX_PKG_BUILD_DEPENDS`.
-  [Duplicate dependency](https://github.com/termux/termux-packages/pull/11620#discussion_r952214210)
 - Put build-only headers and static archives in `TERMUX_PKG_BUILD_DEPENDS`.
   Check for a separate `-static` package. If installed public headers
   include another library's headers, consumers need those headers too.
-  For tools that run on Linux, use a host tool or a
+  Adding an Android executable to this list won't make it run on the
+  Linux host. Use a host tool or a
   [cross-compilation helper](build-functions.md#cross-compilation-helpers).
-  [Static libraries](https://github.com/termux/termux-packages/pull/12232#issuecomment-1264419216)
-  and [host tools](https://github.com/termux/termux-packages/pull/11426#discussion_r935536601)
 - Require a minimum version only for a feature or fix the package uses.
   Recheck the list when disabling a feature or switching between bundled
-  and system libraries. [Version bounds](https://github.com/termux/termux-packages/pull/16129#discussion_r1164541619)
+  and system libraries.
 
 ## Configure options
 
@@ -136,8 +131,6 @@ Check each `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` option against the release
 and the builder's configure helper. Omit options that repeat their defaults,
 such as `--prefix` and `--host`. Put long lists of arguments on separate
 lines, one per option.
-[Defaults](https://github.com/termux/termux-packages/pull/31621#discussion_r3989787106)
-and [format](https://github.com/termux/termux-packages/pull/21912#discussion_r1807960414)
 
 ## Make and install options
 
@@ -146,12 +139,11 @@ Use `TERMUX_PKG_EXTRA_MAKE_ARGS` for Make variables such as
 compilation and installation. Reserve `TERMUX_PKG_MAKE_INSTALL_TARGET`
 for a target other than `install`. Check what the Makefile uses for the
 final prefix before setting a temporary staging root with `DESTDIR`.
-[Makefile review](https://github.com/termux/termux-packages/pull/11826#discussion_r962303796)
 
 Use `TERMUX_PKG_RM_AFTER_INSTALL` for unwanted installed files such as
 debug artifacts. Check each pattern against the staged tree. Deleting
 files from the live prefix during compilation can damage an on-device
-installation. [Jackett review](https://github.com/termux/termux-packages/pull/23166#discussion_r1978080103)
+installation.
 
 ## Auto-update variables
 
@@ -235,13 +227,10 @@ Check for ELF binaries, native extensions, static archives and generated
 paths or metadata that vary by target. A Python package can contain any
 of these. If only a subpackage qualifies, set
 `TERMUX_SUBPKG_PLATFORM_INDEPENDENT=true` there.
-[Architecture review](https://github.com/termux/termux-packages/pull/33467#pullrequestreview-5969468161)
 
 Keep the reason for each excluded architecture near the setting. Preserve
 useful diagnostics during cleanup. Fix ordinary on-device errors before
 considering `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED`.
-[Exclusions](https://github.com/termux/termux-packages/pull/31910#discussion_r4119145038)
-and [on-device builds](https://github.com/termux/termux-packages/pull/33189#discussion_r4574649067)
 
 Use `TERMUX_ARCH_BITS` when only the width matters. For example,
 `[[ "$TERMUX_ARCH_BITS" == "32" ]]` covers both arm and i686.
@@ -288,7 +277,6 @@ limit the change to a [subshell](electron-packages.md#cmake-or-cmake-js-native-a
 If one source builds several independently useful tools, consider one
 recipe with a subpackage for each tool. Keep a parent that installs all
 of them only if that matches how users install the suite.
-[frp review](https://github.com/termux/termux-packages/pull/10797#pullrequestreview-983569815)
 
 | Variable                             | Default        | Description                              |
 | ------------------------------------ | -------------- | ---------------------------------------- |

@@ -7,10 +7,10 @@ source repo and [generate each patch](patch-workflow.md).
 
 Check what the caller expects before replacing a missing function. A stub
 that reports success without doing the work can break the program. Check
-the upstream tests for the original behavior. For file operations, check
-what should happen when a path is a symbolic link.
-[Bun regression](https://github.com/termux/termux-packages/pull/31607#discussion_r3982759573)
-and [retest](https://github.com/termux/termux-packages/pull/31607#discussion_r3988989273)
+the upstream tests for the original behavior. If an operation must leave
+symlink targets untouched, test links to both files and directories.
+Include a directory path with a trailing slash and verify that the
+target's permissions stay unchanged.
 
 | Problem                                | Fix                                                                 |
 | -------------------------------------- | ------------------------------------------------------------------- |
@@ -52,6 +52,10 @@ supports it on Android. If the code falls back to `shm_open`, exclude
 that fallback on Android. Preserve retries on `EINTR` and propagate
 `ENOSYS` if no supported fallback exists.
 
+Test the affected feature in an ordinary Termux session. For shared
+buffers, confirm the receiving process can map the descriptor and read
+the data written by the sender.
+
 **C and C++.** Bionic provides `memfd_create` starting at API 30. For
 lower target API levels, the kernel may still support the system call.
 If the project lacks a wrapper, put this code before the other includes
@@ -72,10 +76,10 @@ in the caller.
 #endif
 ```
 
-**Rust.** In [vendored crates](complex-packages.md#rust) such as
-`wayland-cursor` and `smithay-client-toolkit`, keep the `memfd_create`
-path on Android. Exclude the `rustix::shm` imports along with the fallback.
-See the [Wayland patch for CadCraft](https://github.com/termux-user-repository/tur/pull/3409/changes#diff-7aa77bf7e37078da8609c4dd495e77c0e25dd0c7fdc5a002c8c7ae2ef1fd1876R1).
+**Rust.** When a [vendored crate](complex-packages.md#rust) can share a
+file descriptor, check that its `cfg` conditions enable `memfd_create`
+on Android. Guard the POSIX fallback and its imports with
+`#[cfg(not(target_os = "android"))]`. Keep any existing platform checks.
 
 ## Compiler and linker
 
@@ -84,8 +88,6 @@ commands. Pass the configured tools and flags through to subprojects.
 Use `$CXX` for C++ compilation and linking. Check the language standard
 for the selected release. Leave stripping to the builder, since
 `install -s` can invoke the host's strip tool on Android binaries.
-[Nested Makefile](https://github.com/termux/termux-packages/pull/33273#issuecomment-6948493963)
-and [stripping](https://github.com/termux/termux-packages/pull/12555#issuecomment-1291669114)
 
 **Math functions.** Check the toolchain, library search paths and link
 order before changing `-lm`. Only change the failing target.
@@ -119,21 +121,16 @@ can ship different libraries with the same name.
 Run `readelf -d` on the installed executable and the library that makes
 the failing call. Inspect `NEEDED` and `RUNPATH`. Libraries opened with
 `dlopen` can be absent from `NEEDED`, so test the feature that loads them.
-[Runtime path check](https://github.com/termux/termux-packages/pull/24052#issuecomment-2767661186)
 
 If an installed binary cannot find a library under `$TERMUX_PREFIX/lib`,
-check its runtime search path first. If the build dropped that path, fix
-the link step before adding `LD_LIBRARY_PATH` to a launcher. This check
-is separate from setting paths for tools running on the build host.
-[Linker review](https://github.com/termux/termux-packages/pull/32643#discussion_r4883724515)
+check its runtime search path first. If the build dropped that path,
+restore `-Wl,-rpath=$TERMUX_PREFIX/lib` at the affected link step. Verify
+`RUNPATH` in the installed file with `readelf -d`. A launcher's
+`LD_LIBRARY_PATH` can hide the missing path.
 
 For a name clash, check whether a versioned shared library name (SONAME)
 would fix it. See the [Meson example](build-functions.md#meson-libraries).
-If the name changes, [rebuild affected packages](updating.md#rebuild-the-same-version).
-The [libjxl review](https://github.com/termux/termux-packages/pull/33947#issuecomment-7553758537)
-explains why the maintainers chose this fix. They also discussed
-[libandroid-stub](https://github.com/termux/termux-packages/pull/33947#issuecomment-7525317864)
-for cases where an Android library pulls in a conflicting dependency.
+If the name changes, [rebuild reverse dependencies](updating.md#rebuild-reverse-dependencies).
 
 ## Finding dependencies with pkg-config and CMake
 
@@ -142,11 +139,13 @@ that pkg-config searches the target packages and that the dependency is installe
 
 If a build works with locally built libraries but fails with prebuilt
 packages, compare the shipped headers, [static subpackages](build-variables.md#dependency-lists)
-and exported CMake targets. Fix a broken export in the library that
-installs it. For Python bindings, check that the interpreter used to run
+and exported CMake targets. If the build looks for a missing static
+archive, check whether it can link the packaged shared library instead.
+Fix a broken export in the library that installs it.
+
+For Python bindings, check that the interpreter used to run
 generators is a host program and the headers and libraries match the
-target Python. [Prebuilt dependencies](https://github.com/termux/termux-packages/pull/11426#issuecomment-1202645838)
-and [Python detection](https://github.com/termux/termux-packages/pull/11712#issuecomment-1238796479)
+target Python.
 
 Use the [matching pkg-config wrapper](build-functions.md#cross-compilation-helpers)
 when a build needs GLib or Wayland host tools. Check `PKG_CONFIG_LIBDIR`
@@ -185,13 +184,12 @@ Before exposing a previously disabled system call, test the operation
 in an ordinary Termux process. Android's seccomp filter can terminate
 the process with `SIGSYS` instead of returning a permission error. For
 features that support root, check the privileged and unprivileged paths
-separately. [Python review](https://github.com/termux/termux-packages/pull/30310#discussion_r3468818527)
+separately.
 
 If an operation fails on one device, check whether the program can test
 for support at runtime. For example, a terminal app can check whether the
 required `ioctl` calls work and use a fallback only when they fail. Avoid
 disabling the feature on every Android device based on one failure.
-[Yazi review](https://github.com/termux/termux-packages/pull/32181#discussion_r4153343055)
 
 | Version | Restriction                                                                       |
 | ------- | --------------------------------------------------------------------------------- |
@@ -210,7 +208,7 @@ sources such as `/proc/self/*`, `sysconf()` and `clock_gettime()`.
 
 - **CPU usage without `/proc/stat` (API 28+).** Check
   `android_get_device_api_level() >= 28` and sum per-process jiffies. Link
-  `-landroid` for that call. See the htop and system monitor ports for examples.
+  `-landroid` for that call.
 - **Failed open.** Check whether the file is readable.
   ```c
   if (access("/proc/stat", R_OK) != 0) { cpu_stats_available = FALSE; return; }
@@ -295,7 +293,7 @@ If the C or C++ program can work without translations, try putting
 
 ## X11 support
 
-Keep working [Termux:X11](https://github.com/termux/termux-x11) features
-enabled. Check whether a failing module needs an unavailable driver,
-`/dev/input` or udev. Disable only the affected module. See the
-[Plasma example](qt-porting.md#disabling-hardware-and-x11-modules).
+Keep working Termux:X11 features enabled. Check whether a failing module
+needs an unavailable driver, `/dev/input` or udev. Disable only the
+affected module. See the
+[module settings](qt-porting.md#disabling-hardware-and-x11-modules).
