@@ -20,6 +20,7 @@ and [retest](https://github.com/termux/termux-packages/pull/31607#discussion_r39
 | `<sys/termios.h>` / `<sys/fcntl.h>`    | use `<termios.h>` / `<fcntl.h>`                                     |
 | `<sys/timeb.h>` / `ftime(3)`           | use `gettimeofday(2)`                                               |
 | SYSV shared memory                     | `LDFLAGS+=" -landroid-shmem"` and dependency `libandroid-shmem`     |
+| POSIX `shm_open`, `shm_unlink`         | Check [how the caller shares memory](#posix-shared-memory)          |
 | SYSV semaphores                        | Add dependency `libandroid-posix-semaphore`                         |
 | `execinfo.h` / `backtrace()`           | disable via flag or `#ifdef __BIONIC__`                             |
 | `tmpnam()` hardcodes `/tmp`            | patch to `$TMPDIR`                                                  |
@@ -33,10 +34,28 @@ and [retest](https://github.com/termux/termux-packages/pull/31607#discussion_r39
 | `fts_open`/`fts_read`, `nftw`/`ftw`    | Use `opendir`/`readdir` or add dependency `libandroid-support`      |
 | `<err.h>` / `err()`, `errx()`          | Check `libandroid-support` or implement the required error handling |
 | `syslog`                               | Use `__android_log_print` if Android logging fits the caller        |
-| `memfd_create` (API < 30)              | raw `syscall()`, see below                                          |
+| `memfd_create` (API < 30)              | See [memfd_create on Android](#memfd_create-on-android)             |
 
-The kernel provides `memfd_create` before Bionic adds it in API 30.
-For older API levels, put the following code before the other includes in the caller.
+### POSIX shared memory
+
+Bionic lacks `shm_open` and `shm_unlink`. The System V library
+`libandroid-shmem` does not provide them. Check how processes share the
+object. If they pass a file descriptor, they can use
+[`memfd_create`](#memfd_create-on-android). If they reopen the object by
+name, `memfd_create` cannot replace `shm_open` directly.
+
+### memfd_create on Android
+
+The Linux system call `memfd_create` creates an anonymous file and returns
+a file descriptor. Check whether the project or its runtime already
+supports it on Android. If the code falls back to `shm_open`, exclude
+that fallback on Android. Preserve retries on `EINTR` and propagate
+`ENOSYS` if no supported fallback exists.
+
+**C and C++.** Bionic provides `memfd_create` starting at API 30. For
+lower target API levels, the kernel may still support the system call.
+If the project lacks a wrapper, put this code before the other includes
+in the caller.
 
 ```c
 #if defined(__ANDROID__) && __ANDROID_API__ < 30
@@ -52,6 +71,11 @@ For older API levels, put the following code before the other includes in the ca
 #define memfd_create(name, flags) syscall(SYS_memfd_create, name, flags)
 #endif
 ```
+
+**Rust.** In [vendored crates](complex-packages.md#rust) such as
+`wayland-cursor` and `smithay-client-toolkit`, keep the `memfd_create`
+path on Android. Exclude the `rustix::shm` imports along with the fallback.
+See the [Wayland patch for CadCraft](https://github.com/termux-user-repository/tur/pull/3409/changes#diff-7aa77bf7e37078da8609c4dd495e77c0e25dd0c7fdc5a002c8c7ae2ef1fd1876R1).
 
 ## Compiler and linker
 

@@ -166,9 +166,10 @@ Keep crate changes local to the package. Do not edit the shared Cargo cache.
 `cargo fetch` downloads crates into that cache. Editing them can break other
 packages. [tuicr review](https://github.com/termux/termux-packages/pull/31574#discussion_r3997833782)
 
-Use `cargo vendor` and point `Cargo.toml` at the local copy. Generate patches
-for those files with [savepatch](patch-workflow.md) and apply them after
-the files exist. [Zed review](https://github.com/termux/termux-packages/pull/32216#discussion_r4167197430)
+Use `cargo vendor` and point `Cargo.toml` at the local copy. Check each
+version of the affected crate in `Cargo.lock`. Generate patches with
+[savepatch](patch-workflow.md) and [apply the `*.vendor.diff` files](termux-paths.md#applying-diff-files-manually)
+after vendoring. [Zed review](https://github.com/termux/termux-packages/pull/32216#discussion_r4167197430)
 
 ```bash
 termux_step_make() {
@@ -184,6 +185,17 @@ termux_step_make_install() {
 - For `ring`, use a version that supports Android or try `aws-lc-rs`.
 - If `cc` picks the wrong compiler, set variables for the actual target. For aarch64, use `export CC_aarch64_linux_android="$CC" CXX_aarch64_linux_android="$CXX" AR_aarch64_linux_android="$AR"`
 - If `Cargo.lock` needs a change, update only the affected crate in the source repo and [save the change](patch-workflow.md).
+- If a Wayland crate cannot import `rustix::shm`, check its
+  [POSIX shared memory fallback](porting-problems.md#posix-shared-memory).
+
+### Rust alignment assertions on i686
+
+On `i686-linux-android`, an `f64` occupies 8 bytes but requires only
+4-byte alignment. If `const_assert_eq!` fails, check the type's layout.
+For types that should share the alignment of their `f64` fields, compare
+their alignment with `core::mem::align_of::<f64>()` instead of a fixed
+`8`. Keep the `size_of` checks and any stricter alignment the type requires.
+See the [glam patch for TextureCraft](https://github.com/termux-user-repository/tur/pull/3415/changes#diff-6145145644b491a3e4fe249d5a6b77908493510f2a5436293d1024042c7bd65cR1).
 
 ## Go
 
