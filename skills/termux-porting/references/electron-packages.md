@@ -1,93 +1,61 @@
 # Electron package porting
 
-Termux uses a shared Electron runtime for Electron apps. Each app package
-contains its JavaScript or TypeScript bundles and native Node addons. The app
-runs with the shared `electron<N>` binary.
+Termux ships a shared `electron<N>` runtime instead of bundling Chromium inside every Electron app. Each app package installs its JavaScript/TypeScript bundle (`app.asar`), any Android-compiled native Node addons, and a launcher script that runs `$TERMUX_PREFIX/bin/electron<N>`.
 
 ## Choosing the Electron version
 
-`electron<N>` means the electron package for major version `N`. Before writing
-`build.sh`, check the available versions in the local `termux-packages/` checkout.
+`electron<N>` is the Electron package for major version `N`. Check which versions exist in the local `termux-packages/` checkout first:
 
 ```bash
 ls termux-packages/x11-packages/ | grep -E '^electron[0-9]+$'
 ```
 
-Choose the newest version that supports the app. Replace `<N>` in the
-examples with that major version. If the helper defaults to a different
-version, set [`TERMUX_ELECTRON_MAJOR`](build-variables.md#package-build-script-variables-buildsh)
-to the number you chose.
+Pick the newest compatible version and replace `<N>` in examples below with that number. If `termux_setup_electron` defaults to a different version, set [`TERMUX_ELECTRON_MAJOR`](build-variables.md#language-and-framework-variables).
 
-Check which of these packages and helpers are available for that version.
+Confirm these companion packages exist for your chosen version:
 
-- `electron<N>`: the precompiled Electron executable, `$TERMUX_PREFIX/bin/electron<N>`.
-- `electron<N>-headers`: Node and V8 C/C++ headers for compiling native addons
-  against Electron's internal Node ABI.
-- `electron<N>-host-tools`: host tools and Node headers at
-  `$TERMUX_PREFIX/opt/electron<N>-host-tools/node_headers`.
-- `termux_setup_electron`: the build helper, in
-  [build system setup](build-functions.md#build-system-setup).
+- `electron<N>`: precompiled Electron binary (`$TERMUX_PREFIX/bin/electron<N>`).
+- `electron<N>-headers`: Node and V8 headers for compiling native addons against Electron's Node ABI.
+- `electron<N>-host-tools`: host tools and headers at `$TERMUX_PREFIX/opt/electron<N>-host-tools/node_headers`.
+- `termux_setup_electron`: build helper in `scripts/build/setup/termux_setup_electron.sh`.
 
 ## Architecture support
 
-- Chromium and Electron dropped 32-bit x86 on Linux. Set
-  `TERMUX_PKG_EXCLUDED_ARCHES="i686"`.
-- Do not disable on-device builds just because the app uses Electron.
-  Check whether the build can damage another package's files.
-
-`TERMUX_PKG_EXCLUDED_ARCHES` and its default are in
-[build variables](build-variables.md#package-build-script-variables-buildsh).
+- Chromium and Electron dropped 32-bit x86 on Linux, so set `TERMUX_PKG_EXCLUDED_ARCHES="i686"` (see [Build system and architecture variables](build-variables.md#build-system-and-architecture-variables)).
+- Do **not** set `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true` just because an app uses Electron. Only set it if building on a device could damage files owned by other packages.
 
 ## Dependencies
 
-Use the matching Electron runtime and any libraries the app loads. Include
-`xdg-utils` if the app uses it. For native addons, check for the matching
-headers and `pkg-config`. See the [recipe example](#example-buildsh).
+- Put `electron<N>`, any shared libraries loaded by native addons, and `xdg-utils` (if used) in `TERMUX_PKG_DEPENDS`.
+- For apps with native addons, add `electron<N>-headers` and `pkg-config` to `TERMUX_PKG_BUILD_DEPENDS`.
 
 ## The `termux_setup_electron` helper
 
-Call the helper at the start of `termux_step_make()` or `termux_step_pre_configure()`.
+Call `termux_setup_electron` at the start of `termux_step_make()` or `termux_step_pre_configure()`:
 
 ```bash
 termux_setup_electron "$TERMUX_PKG_SRCDIR/package.json"
 ```
 
-The helper is in `scripts/build/setup/termux_setup_electron.sh`. It prepares the app for cross-compilation.
+What `scripts/build/setup/termux_setup_electron.sh` sets up for you:
 
-1. Calls `termux_setup_nodejs` so host Node.js and npm are available.
-2. Unsets `PREFIX` and `prefix`, which conflict with npm/pnpm.
-3. Maps Termux architecture names to Node and Electron names. It uses
-   `arm64` for `aarch64`, `arm` or `armv7l` for `arm`, and `x64` for `x86_64`.
-4. Reads the active Electron version from
-   `x11-packages/electron<N>-host-tools/build.sh` and exports
-   `npm_config_nodedir=$TERMUX_PREFIX/opt/electron<N>-host-tools/node_headers`
-   so native addons compile against Electron's Node.js headers.
-5. Appends `-L${TERMUX_PREFIX}/lib` to `CXX` so the cross-linker finds Termux
-   shared libraries.
-6. Blocks downloads of upstream Electron binaries. It sets
-   `ELECTRON_SKIP_BINARY_DOWNLOAD=1` and points `ELECTRON_OVERRIDE_DIST_PATH` at
-   an empty dummy executable, so `electron-builder` and postinstall hooks never
-   fetch glibc x86_64 prebuilts.
-7. Logs the Electron version in `package.json` and the active Termux Electron
-   version.
+1. Runs `termux_setup_nodejs` for host Node.js and npm.
+2. Unsets `PREFIX` and `prefix` so they do not confuse npm or pnpm.
+3. Maps Termux architectures to Node and Electron names (`aarch64` to `arm64`, `arm` to `arm` or `armv7l`, and `x86_64` to `x64`).
+4. Exports `npm_config_nodedir=$TERMUX_PREFIX/opt/electron<N>-host-tools/node_headers` for Electron ABI compilation.
+5. Appends `-L${TERMUX_PREFIX}/lib` to `CXX` so the cross-linker finds Termux libraries.
+6. Sets `ELECTRON_SKIP_BINARY_DOWNLOAD=1` and `ELECTRON_OVERRIDE_DIST_PATH` to a dummy executable so postinstall hooks and `electron-builder` never download glibc x86_64 Electron binaries.
+7. Logs both the Electron version requested by `package.json` and the active Termux version.
 
 ## Common app types
 
 ### JavaScript or TypeScript apps
 
-For apps without native addons, follow the [recipe example](#example-buildsh)
-and omit the native build tools, headers and unpack option. Check whether
-the build output includes all runtime dependencies. Keep any additional
-`package.json` fields the app reads.
+If the app has no native addons, follow the [example `build.sh`](#example-buildsh) without `electron<N>-headers`, `node-gyp`, or `--unpack`. Confirm the packaged `dist/` and `package.json` contain every file and field the app reads at runtime.
 
 ### `node-gyp` native addons
 
-Look for native Node modules with a `binding.gyp` file.
-
-Cross-compile each addon with `node-gyp rebuild`. Pass
-`--arch="${NPM_CONFIG_ARCH}"` and `--nodedir="${npm_config_nodedir}"`. The
-`termux_setup_electron` helper exports both variables. Unpack `.node` files
-when creating the asar archive. See the packaging section below.
+For native modules containing `binding.gyp`, cross-compile each addon with `node-gyp rebuild` using `NPM_CONFIG_ARCH` and `npm_config_nodedir` exported by `termux_setup_electron`:
 
 ```bash
 (
@@ -102,24 +70,20 @@ when creating the asar archive. See the packaging section below.
 )
 ```
 
-Check these common Bionic problems.
+Common Bionic fixes for `node-gyp`:
 
-- If GLib or GIO needs an explicit library path, [patch](patch-workflow.md)
-  `binding.gyp` to add `-L<!(pkg-config --variable=libdir glib-2.0)`.
-- If the app ships glibc binaries under `static/dist/` or `prebuilds/`, remove
-  them and include only the `.node` files compiled for Bionic.
+- If GLib or GIO fails to link, [patch](patch-workflow.md) `binding.gyp` to add `-L<!(pkg-config --variable=libdir glib-2.0)`.
+- Remove any prebuilt glibc binaries shipped under `static/dist/` or `prebuilds/` and copy only your Bionic-compiled `.node` file in their place:
 
-  ```bash
-  rm -rf "$_app_dir/static/dist"
-  mkdir -p "$_app_dir/static/dist"
-  cp path/to/built.node "$_app_dir/static/dist/addon-${NPM_CONFIG_ARCH}.node"
-  ```
+```bash
+rm -rf "$_app_dir/static/dist"
+mkdir -p "$_app_dir/static/dist"
+cp path/to/built.node "$_app_dir/static/dist/addon-${NPM_CONFIG_ARCH}.node"
+```
 
 ### CMake or `cmake-js` native addons
 
-Run the [CMake helper](build-functions.md#build-system-setup) inside the
-build function. Use a subshell to keep the addon paths local.
-It sets the Android target, the NDK sysroot and `CMAKE_SYSTEM_NAME=Android`.
+Use `termux_step_configure_cmake` inside a **subshell** so overriding `TERMUX_PKG_SRCDIR` and `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` stays local to the addon:
 
 ```bash
 (
@@ -143,19 +107,11 @@ It sets the Android target, the NDK sysroot and `CMAKE_SYSTEM_NAME=Android`.
 )
 ```
 
-Bionic provides pthread functions in `libc.so`. It has no
-`libpthread.so`. If `CMakeLists.txt` or a `Find*.cmake` module links `pthread`, remove
-the link in a patch or use `if(NOT ANDROID)` (per
-[patch-workflow.md](patch-workflow.md)).
+Bionic puts pthread functions inside `libc.so` and has no separate `libpthread.so`. If a `CMakeLists.txt` or `Find*.cmake` links `pthread`, [patch it](patch-workflow.md) with `if(NOT ANDROID)` or remove the explicit `pthread` link.
 
 ### Standalone helper binaries
 
-Some apps start external native binaries with `child_process.spawn()`, such
-as Git credential helpers or background processes.
-
-Cross-compile the helper using `$CC` or `$CXX` and the standard `$CFLAGS`
-and `$LDFLAGS`. Install it in `$_app_dir` and unpack it when creating the
-asar archive. Restore executable permissions in `termux_step_make_install()`.
+When an app spawns external executables with `child_process.spawn()`, cross-compile them with `$CC`/`$CXX` and `$CFLAGS`/`$LDFLAGS`, place them inside `$_app_dir`, unpack them when creating `app.asar`, and verify executable permissions during installation:
 
 ```bash
 asar pack "$_pack_dir/app" "$_pack_dir/app.asar" \
@@ -165,10 +121,7 @@ asar pack "$_pack_dir/app" "$_pack_dir/app.asar" \
 
 ### Apps with multiple source archives
 
-An app may use a companion library or module from a separate repository or archive. The
-`TERMUX_PKG_VERSION`/`TERMUX_PKG_SRCURL`/`TERMUX_PKG_SHA256` Bash-array pattern
-is in [packages with multiple sources](build-variables.md#packages-with-multiple-sources). Move the
-secondary source into a fixed subdirectory during source setup.
+If the app pulls a companion module from a separate archive, declare parallel arrays as shown in [Packages with multiple sources](build-variables.md#packages-with-multiple-sources) and rename the secondary directory in `termux_step_post_get_source()`:
 
 ```bash
 termux_step_post_get_source() {
@@ -178,30 +131,16 @@ termux_step_post_get_source() {
 }
 ```
 
-Then compile both components in `termux_step_make()`.
+## Packaging with `asar`
 
-## Packaging
-
-### Unpack native files
-
-Android's dynamic linker (`dlopen()`) cannot load shared objects from inside a
-virtual asar filesystem. The `.node` files and executables must exist on disk.
-`--unpack "**/*.node"` makes asar generate `app.asar.unpacked/`, and Electron
-redirects `require()` calls there.
-
-### Create and install the archive
-
-The `asar` glob matcher can skip hidden directories such as `~/.termux-build`.
-Use a temporary directory outside that tree. The [recipe example](#example-buildsh)
-installs the archive and any unpacked files under the app's `resources/`
-directory. On a device, use a writable temporary directory under the Termux
-prefix instead of the host's `/tmp`.
+- **Unpack native files.** Android's dynamic linker (`dlopen()`) cannot load shared libraries or executables from inside a virtual `app.asar` archive. Pass `--unpack "**/*.node"` (and any helper binary globs) so `asar` writes `app.asar.unpacked/` on disk, where Electron redirects `require()` calls automatically.
+- **Avoid hidden build directories.** The `asar` glob matcher can skip files under hidden directories like `~/.termux-build`. Stage the `asar pack` input in a temporary directory outside `~/.termux-build` (use `$TERMUX_PREFIX/tmp` during on-device builds, and `/tmp` during Docker builds).
 
 ## Installation and launchers
 
 ### Launcher script
 
-Install the launcher at `$TERMUX_PREFIX/bin/<pkg>`.
+Install a shim script at `$TERMUX_PREFIX/bin/<pkg>`:
 
 ```sh
 #!@TERMUX_PREFIX@/bin/sh
@@ -211,18 +150,14 @@ GDK_BACKEND="${GDK_BACKEND:-x11}" \
 exec "@TERMUX_PREFIX@/bin/electron<N>" "@TERMUX_PREFIX@/opt/<pkg>/resources/app.asar" "$@"
 ```
 
-- `CHROME_DESKTOP` controls window grouping and desktop icons in X11 or Wayland window managers.
-- `GDK_BACKEND="x11"` selects the X11 backend for Termux:X11 and Xwayland.
-- `exec ... "$@"` replaces the shell with the Electron process and passes it
-  the user's arguments.
+- `CHROME_DESKTOP` sets window grouping and icons in window managers.
+- `GDK_BACKEND="x11"` picks X11 for Termux:X11 and Xwayland.
+- `exec ... "$@"` replaces the shell process and forwards user arguments.
+- Substitute `@TERMUX_PREFIX@` with `sed` during `termux_step_make_install()`, because the [patch step](termux-paths.md#placeholders-in-patch-files) does not touch launcher files.
 
-Replace `@TERMUX_PREFIX@` in the launcher when you install it. The
-[patch step](termux-paths.md#placeholders-in-patch-files) skips launcher scripts.
+### Desktop file
 
-### The `.desktop` file
-
-Use the upstream `.desktop` file if one exists. Expand any placeholders
-when you install it.
+Adapt upstream's `.desktop` file when present and expand placeholders during installation:
 
 ```bash
 sed "s|@@NAME@@|<pkg>|g
@@ -231,21 +166,15 @@ sed "s|@@NAME@@|<pkg>|g
 install -Dm644 "$TERMUX_PKG_TMPDIR/app.desktop" "$TERMUX_PREFIX/share/applications/<pkg>.desktop"
 ```
 
-For hardcoded `/usr` paths in the source, [generate a patch](patch-workflow.md).
+Fix any hardcoded `/usr` paths inside upstream source code with a [patch](patch-workflow.md).
 
-### Cleanup on removal (`postrm`)
+### Cleanup on removal
 
-Let the package manager remove the files it installed. Use a
-[removal script](build-functions.md#build-steps-you-can-override) only for
-leftover files the app owns. Keep user data and other packages' files.
+Let dpkg and Pacman remove package-owned files automatically. Add a `postrm` hook in `termux_step_create_debscripts` only for leftover runtime files owned strictly by the app, never deleting user data or other packages' files.
 
 ## Example `build.sh`
 
-This draft assumes the app uses pnpm and bundles its JavaScript. Replace
-the example metadata, Electron version and [checksum](build-variables.md#the-sha-256-placeholder).
-Use the [launcher](#launcher-script) as `myapp-shim.sh` with the same app
-name and Electron version. Adapt the build paths and tool versions to the
-release.
+This template assumes a pnpm app with a companion `myapp-shim.sh` [launcher](#launcher-script). Replace metadata, `<N>`, tool versions, and the [SHA-256 placeholder](build-variables.md#the-sha-256-placeholder) with values verified for the target release:
 
 ```bash
 TERMUX_PKG_HOMEPAGE="https://example.com"
@@ -271,7 +200,7 @@ termux_step_make() {
 
 	pnpm install --frozen-lockfile --ignore-scripts
 
-	# Compile the required native addons here.
+	# Compile any required native addons here.
 
 	pnpm build
 
@@ -283,7 +212,7 @@ termux_step_make() {
 	cp LICENSE "$_app_dir/LICENSE"
 	jq '{name, version, main, description, license}' package.json > "$_app_dir/package.json"
 
-	# Copy the Android addons into the paths the app loads.
+	# Copy Android-built .node addons into the paths the app expects.
 
 	local _pack_dir _tmp=/tmp
 	if [[ "$TERMUX_ON_DEVICE_BUILD" == "true" ]]; then
@@ -313,10 +242,16 @@ termux_step_make_install() {
 	install -Dm644 build/icon.svg \
 		"$TERMUX_PREFIX/share/icons/hicolor/scalable/apps/myapp.svg"
 
-	# Install the upstream .desktop file (see "The .desktop file" above)
 	sed "s|^Exec=.*|Exec=$TERMUX_PREFIX/bin/myapp %U|" \
 		resources/linux/myapp.desktop > "$TERMUX_PKG_TMPDIR/myapp.desktop"
 	install -Dm644 "$TERMUX_PKG_TMPDIR/myapp.desktop" \
 		"$TERMUX_PREFIX/share/applications/myapp.desktop"
 }
 ```
+
+## Edge cases to check
+
+- [ ] `TERMUX_PKG_EXCLUDED_ARCHES="i686"` is set.
+- [ ] All `.node` addons and spawned binaries are compiled for Bionic (no glibc prebuilts left behind) and unpacked via `asar pack --unpack`.
+- [ ] `asar pack` runs in a non-hidden temporary directory (`$TERMUX_PREFIX/tmp` on device, `/tmp` in Docker).
+- [ ] `@TERMUX_PREFIX@` in the launcher script is expanded with `sed` during installation, and the installed binary is executable (`0755`).

@@ -1,175 +1,158 @@
 # Build variables reference
 
-## Package build script variables (`build.sh`)
+Use this reference to look up Termux `build.sh` variables, defaults, and conventions. Always check `scripts/build/termux_step_setup_variables.sh` (or the relevant helper script) in the user's local `termux-packages/` checkout when you need the exact current default.
 
-Look up defaults in `scripts/build/termux_step_setup_variables.sh` or the
-build helper that defines the setting.
+## Package metadata
 
-| Variable                                    | Default                        | Description                                                                                                                                                                                    |
-| ------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TERMUX_PKG_HOMEPAGE`                       | `""`                           | Use the current project website or repository. Prefer HTTPS and check where redirects lead.                                                                                                    |
-| `TERMUX_PKG_DESCRIPTION`                    | `FIXME:Add description`        | Describe what the package does in one line. Start with a capital letter and aim for at most 100 characters.                                                                                    |
-| `TERMUX_PKG_LICENSE`                        | required                       | Use the names accepted by `scripts/lint-packages.sh`, such as `BSD 3-Clause`. Separate multiple licenses with commas.                                                                          |
-| `TERMUX_PKG_LICENSE_FILE`                   | `""`                           | Use comma-separated paths relative to the source root if automatic detection misses a license. Check `scripts/build/termux_step_install_license.sh` first.                                     |
-| `TERMUX_PKG_MAINTAINER`                     | `default`                      | Preserve the existing maintainer. Default to `@termux` for new ports. Include a GitHub handle when the user takes ownership.                                                                   |
-| `TERMUX_PKG_API_LEVEL`                      | `24`                           | Android API level (`21` on the android-5 branch)                                                                                                                                               |
-| `TERMUX_PKG_VERSION`                        | required                       | Start with a digit. See [versions and source URLs](#versions-and-source-urls) for prereleases, epochs and Git snapshots.                                                                       |
-| `TERMUX_PKG_REVISION`                       | `0`                            | Omit on first release and on version changes. Add or increment for a [same-version rebuild](updating.md#rebuild-the-same-version).                                                             |
-| `TERMUX_PKG_SKIP_SRC_EXTRACT`               | `false`                        | Skip source download and extraction                                                                                                                                                            |
-| `TERMUX_PKG_SRCURL`                         | required for downloads         | Quote the URL. Use the version variable in a release URL. Pin Git sources to a tag or commit. Avoid moving branches.                                                                           |
-| `TERMUX_PKG_SHA256`                         | required for archives          | Calculate the SHA-256 of each archive. Git sources can use a tree checksum. See below.                                                                                                         |
-| `TERMUX_PKG_GIT_BRANCH`                     | `v${TERMUX_PKG_VERSION#*:}`    | Git branch or tag to clone. The default remote tag excludes the epoch.                                                                                                                         |
-| `TERMUX_PKG_GIT_COMMIT`                     | `""`                           | Check out this commit after cloning. Use the date in the package version.                                                                                                                      |
-| `TERMUX_PKG_GIT_COMMIT_DATE`                | version without epoch          | Expected commit date when a commit is set.                                                                                                                                                     |
-| `TERMUX_PKG_GIT_VERSION_CHECK`              | `true`                         | Check the selected commit's date.                                                                                                                                                              |
-| `TERMUX_PKG_GIT_SHA256_CHECK`               | `true`                         | Check the Git tree if a checksum is supplied.                                                                                                                                                  |
-| `TERMUX_PKG_METAPACKAGE`                    | `false`                        | Package contains dependencies only                                                                                                                                                             |
-| `TERMUX_PKG_DEPENDS`                        | `""`                           | Comma-separated runtime dependencies                                                                                                                                                           |
-| `TERMUX_PKG_BUILD_DEPENDS`                  | `""`                           | Comma-separated build-time-only dependencies                                                                                                                                                   |
-| `TERMUX_PKG_PRE_DEPENDS`                    | `""`                           | Dependencies that dpkg configures before the main package                                                                                                                                      |
-| `TERMUX_PKG_BREAKS`                         | `""`                           | Incompatible packages                                                                                                                                                                          |
-| `TERMUX_PKG_CONFLICTS`                      | `""`                           | Packages with file collisions                                                                                                                                                                  |
-| `TERMUX_PKG_REPLACES`                       | `""`                           | Replaced packages                                                                                                                                                                              |
-| `TERMUX_PKG_PROVIDES`                       | `""`                           | Virtual packages provided                                                                                                                                                                      |
-| `TERMUX_PKG_RECOMMENDS`                     | `""`                           | Optional dependencies installed by default                                                                                                                                                     |
-| `TERMUX_PKG_SUGGESTS`                       | `""`                           | Optional packages                                                                                                                                                                              |
-| `TERMUX_PKG_GROUPS`                         | `""`                           | Pacman package groups                                                                                                                                                                          |
-| `TERMUX_PKG_ESSENTIAL`                      | `false`                        | Cannot be removed normally                                                                                                                                                                     |
-| `TERMUX_PKG_NO_STATICSPLIT`                 | `false`                        | Skip splitting static libraries into a `-static` subpackage                                                                                                                                    |
-| `TERMUX_PKG_STATICSPLIT_EXTRA_PATTERNS`     | `""`                           | Extra file patterns for the static subpackage                                                                                                                                                  |
-| `TERMUX_PKG_BUILD_IN_SRC`                   | `false`                        | Set only when the build must run in the source tree. Try the default separate directory first, especially with CMake and Ninja.                                                                |
-| `TERMUX_PKG_HAS_DEBUG`                      | `true`                         | Debug builds supported                                                                                                                                                                         |
-| `TERMUX_PKG_PLATFORM_INDEPENDENT`           | `false`                        | Package independent of CPU architecture                                                                                                                                                        |
-| `TERMUX_ELECTRON_MAJOR`                     | See `termux_setup_electron.sh` | Electron major version to use for the app.                                                                                                                                                     |
-| `TERMUX_PKG_EXCLUDED_ARCHES`                | `""`                           | Comma-separated excluded CPU architectures                                                                                                                                                     |
-| `TERMUX_PKG_HOSTBUILD`                      | `false`                        | Host build required                                                                                                                                                                            |
-| `TERMUX_PKG_FORCE_CMAKE`                    | `false`                        | Prefer CMake over Autotools                                                                                                                                                                    |
-| `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`           | `""`                           | Extra arguments for configure, CMake or Meson                                                                                                                                                  |
-| `TERMUX_PKG_EXTRA_HOSTBUILD_CONFIGURE_ARGS` | `""`                           | Extra configure arguments for the host build only                                                                                                                                              |
-| `TERMUX_PKG_EXTRA_MAKE_ARGS`                | `""`                           | Extra arguments passed to `make`                                                                                                                                                               |
-| `TERMUX_PKG_MAKE_INSTALL_TARGET`            | `install`                      | Override install target for `make`                                                                                                                                                             |
-| `TERMUX_PKG_RM_AFTER_INSTALL`               | `""`                           | Space- or newline-separated paths relative to the staged prefix. See [install cleanup](#make-and-install-options).                                                                             |
-| `TERMUX_PKG_CONFFILES`                      | `""`                           | Configuration files preserved on update                                                                                                                                                        |
-| `TERMUX_PKG_SERVICE_SCRIPT`                 | `()`                           | Array of daemon scripts for termux-services, for example `("name" 'script')`                                                                                                                   |
-| `TERMUX_PKG_NO_STRIP`                       | `false`                        | Disable binary stripping                                                                                                                                                                       |
-| `TERMUX_PKG_NO_SHEBANG_FIX`                 | `false`                        | Skip shebang fix                                                                                                                                                                               |
-| `TERMUX_PKG_NO_SHEBANG_FIX_FILES`           | `""`                           | Files excluded from the shebang fix                                                                                                                                                            |
-| `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED`  | `false`                        | Set `true` if the build modifies or removes files owned by other packages and can damage an on-device Termux installation. Build size or usual cross-compilation alone is insufficient reason. |
-| `TERMUX_PKG_NO_ELF_CLEANER`                 | `false`                        | Skip termux-elf-cleaner on built binaries                                                                                                                                                      |
-| `TERMUX_PKG_NO_REPLACE_GUESS_SCRIPTS`       | `false`                        | Do not replace `config.guess`/`config.sub` in the source                                                                                                                                       |
-| `TERMUX_PKG_BUILD_MULTILIB`                 | `false`                        | Also build 32-bit libraries for 64-bit targets                                                                                                                                                 |
-| `TERMUX_MESON_ENABLE_SOVERSION`             | unset                          | Set to `1` when a Meson library needs a version suffix. See the [Meson example](build-functions.md#meson-libraries).                                                                           |
-| `TERMUX_PKG_MESON_NATIVE`                   | `false`                        | Use Meson's native file                                                                                                                                                                        |
-| `TERMUX_PKG_CMAKE_CROSSCOMPILING`           | `true`                         | Value passed to `CMAKE_CROSSCOMPILING`                                                                                                                                                         |
-| `TERMUX_PKG_SETUP_PYTHON`                   | `false`                        | Install Python into the build environment                                                                                                                                                      |
-| `TERMUX_PKG_EXTRA_UNDEF_SYMBOLS_TO_CHECK`   | `""`                           | Extra undefined symbols to check in the massage step                                                                                                                                           |
-| `TERMUX_PKG_UNDEF_SYMBOLS_FILES`            | `""`                           | Files allowed to have undefined symbols. Use `error` to fail on any undefined symbol.                                                                                                          |
-| `TERMUX_PKG_NO_OPENMP_CHECK`                | `false`                        | Skip the check for unintended OpenMP linking                                                                                                                                                   |
-| `TERMUX_PKG_DISABLE_GIR`                    | `false`                        | Disable GIR handling in `termux_setup_gir`                                                                                                                                                     |
-| `TERMUX_PKG_VERSIONED_GIR`                  | `true`                         | GIR XML files use `<pkg>/gir/<version>/`. Set `false` for `<pkg>/gir/`.                                                                                                                        |
-| `TERMUX_PKG_PYTHON_RUNTIME_DEPS`            | `""`                           | Comma-separated pip requirements for installation on the device. Defaults to the target list when empty. Set to `false` to suppress that fallback.                                             |
-| `TERMUX_PKG_PYTHON_COMMON_BUILD_DEPS`       | `""`                           | pip requirements for both cross-builds and on-device builds.                                                                                                                                   |
-| `TERMUX_PKG_PYTHON_TARGET_DEPS`             | `""`                           | pip requirements for on-device builds. Also supplies the default runtime list.                                                                                                                 |
-| `TERMUX_PKG_PYTHON_CROSS_BUILD_DEPS`        | `""`                           | Host-side requirements installed with `build-pip` during cross-compilation.                                                                                                                    |
+| Variable                  | Default                 | Purpose                                                                                                                                                     |
+| ------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TERMUX_PKG_HOMEPAGE`     | `""`                    | Current project website or repository URL. Prefer HTTPS and check redirects.                                                                                |
+| `TERMUX_PKG_DESCRIPTION`  | `FIXME:Add description` | One-line summary of what the package does. Start with a capital letter and keep it under 100 characters.                                                    |
+| `TERMUX_PKG_LICENSE`      | required                | Comma-separated license names accepted by `scripts/lint-packages.sh`, such as `BSD 3-Clause`.                                                               |
+| `TERMUX_PKG_LICENSE_FILE` | `""`                    | Comma-separated paths relative to the source root. Set only if automatic license detection in `scripts/build/termux_step_install_license.sh` misses a file. |
+| `TERMUX_PKG_MAINTAINER`   | `default`               | Preserve the existing maintainer on edits. Use `@termux` for new ports, or a GitHub handle if the user takes ownership.                                     |
+| `TERMUX_PKG_API_LEVEL`    | `24`                    | Target Android API level (`21` on the `android-5` branch).                                                                                                  |
+| `TERMUX_PKG_VERSION`      | required                | Package version starting with a digit. See [Versions and source URLs](#versions-and-source-urls).                                                           |
+| `TERMUX_PKG_REVISION`     | `0`                     | Omit on initial ports and version bumps. Add or increment for [same-version rebuilds](updating.md#rebuild-the-same-version).                                |
+
+## Source and Git variables
+
+| Variable                       | Default                     | Purpose                                                                                                                                          |
+| ------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TERMUX_PKG_SKIP_SRC_EXTRACT`  | `false`                     | Skip source download and extraction (used for metapackages or script-only packages).                                                             |
+| `TERMUX_PKG_SRCURL`            | required for downloads      | Quoted source URL or Bash array of URLs. Use `${TERMUX_PKG_VERSION}` for releases, and pin Git sources to a tag or commit.                       |
+| `TERMUX_PKG_SHA256`            | required for archives       | SHA-256 hash (or matching array) of each archive. Git sources can also use a tree hash. See [The SHA-256 placeholder](#the-sha-256-placeholder). |
+| `TERMUX_PKG_GIT_BRANCH`        | `v${TERMUX_PKG_VERSION#*:}` | Git tag or branch to clone. The default strips any leading epoch.                                                                                |
+| `TERMUX_PKG_GIT_COMMIT`        | `""`                        | Specific Git commit to check out after cloning. Include the commit date in `TERMUX_PKG_VERSION`.                                                 |
+| `TERMUX_PKG_GIT_COMMIT_DATE`   | version without epoch       | Expected commit date when `TERMUX_PKG_GIT_COMMIT` is set.                                                                                        |
+| `TERMUX_PKG_GIT_VERSION_CHECK` | `true`                      | Verify the checked-out commit's date matches `TERMUX_PKG_GIT_COMMIT_DATE`.                                                                       |
+| `TERMUX_PKG_GIT_SHA256_CHECK`  | `true`                      | Verify the Git tree hash when `TERMUX_PKG_SHA256` is provided.                                                                                   |
+
+## Dependency and relationship variables
+
+| Variable                   | Default | Purpose                                                                                |
+| -------------------------- | ------- | -------------------------------------------------------------------------------------- |
+| `TERMUX_PKG_DEPENDS`       | `""`    | Comma-separated runtime dependencies (also installed during build).                    |
+| `TERMUX_PKG_BUILD_DEPENDS` | `""`    | Comma-separated build-time-only dependencies (headers, static libraries, cross tools). |
+| `TERMUX_PKG_PRE_DEPENDS`   | `""`    | Packages that dpkg must configure before configuring this package.                     |
+| `TERMUX_PKG_BREAKS`        | `""`    | Incompatible packages or versions.                                                     |
+| `TERMUX_PKG_CONFLICTS`     | `""`    | Packages that cannot be installed alongside this one due to file collisions.           |
+| `TERMUX_PKG_REPLACES`      | `""`    | Packages whose files this package takes over.                                          |
+| `TERMUX_PKG_PROVIDES`      | `""`    | Virtual package names this package provides.                                           |
+| `TERMUX_PKG_RECOMMENDS`    | `""`    | Optional dependencies that install by default.                                         |
+| `TERMUX_PKG_SUGGESTS`      | `""`    | Optional packages that do not install by default.                                      |
+| `TERMUX_PKG_GROUPS`        | `""`    | Pacman package groups.                                                                 |
+| `TERMUX_PKG_ESSENTIAL`     | `false` | Marks a core package that cannot be removed normally.                                  |
+| `TERMUX_PKG_METAPACKAGE`   | `false` | Package contains only dependencies and metadata, no files.                             |
+
+## Build system and architecture variables
+
+| Variable                                    | Default   | Purpose                                                                                                                                                           |
+| ------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TERMUX_PKG_BUILD_IN_SRC`                   | `false`   | Build inside `$TERMUX_PKG_SRCDIR`. Keep `false` unless the build system fails in a separate build directory (especially with CMake or Ninja).                     |
+| `TERMUX_PKG_HOSTBUILD`                      | `false`   | Run `termux_step_host_build` to build tools for the Linux build host.                                                                                             |
+| `TERMUX_PKG_FORCE_CMAKE`                    | `false`   | Force CMake when a project also ships a `configure` script.                                                                                                       |
+| `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`           | `""`      | Extra flags passed to `configure`, CMake, or Meson.                                                                                                               |
+| `TERMUX_PKG_EXTRA_HOSTBUILD_CONFIGURE_ARGS` | `""`      | Extra configure flags for the host build only.                                                                                                                    |
+| `TERMUX_PKG_EXTRA_MAKE_ARGS`                | `""`      | Extra arguments passed to `make` during both build and install.                                                                                                   |
+| `TERMUX_PKG_MAKE_INSTALL_TARGET`            | `install` | Custom Make target for installation.                                                                                                                              |
+| `TERMUX_PKG_CMAKE_CROSSCOMPILING`           | `true`    | Value passed to `CMAKE_CROSSCOMPILING`.                                                                                                                           |
+| `TERMUX_PKG_MESON_NATIVE`                   | `false`   | Use Meson's native file.                                                                                                                                          |
+| `TERMUX_MESON_ENABLE_SOVERSION`             | unset     | Set to `1` when a Meson shared library needs a version suffix. See [Meson libraries](build-functions.md#meson-libraries).                                         |
+| `TERMUX_PKG_HAS_DEBUG`                      | `true`    | Whether debug builds are supported.                                                                                                                               |
+| `TERMUX_PKG_PLATFORM_INDEPENDENT`           | `false`   | Set `true` only when the installed files are identical on all architectures.                                                                                      |
+| `TERMUX_PKG_EXCLUDED_ARCHES`                | `""`      | Comma-separated architectures to skip (for example `i686`).                                                                                                       |
+| `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED`  | `false`   | Set `true` only if building on a device could modify or damage files owned by other packages. Build size or normal cross-compilation alone is not a valid reason. |
+| `TERMUX_PKG_BUILD_MULTILIB`                 | `false`   | Also build 32-bit libraries for 64-bit targets.                                                                                                                   |
+
+## Packaging, cleanup, and check variables
+
+| Variable                                  | Default | Purpose                                                                                         |
+| ----------------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `TERMUX_PKG_RM_AFTER_INSTALL`             | `""`    | Space- or newline-separated paths relative to the staged prefix to delete before packaging.     |
+| `TERMUX_PKG_CONFFILES`                    | `""`    | Config files preserved across upgrades instead of being overwritten silently.                   |
+| `TERMUX_PKG_SERVICE_SCRIPT`               | `()`    | Array of `termux-services` daemon definitions, such as `("name" 'script')`.                     |
+| `TERMUX_PKG_NO_STATICSPLIT`               | `false` | Keep `.a` static libraries in the main package instead of splitting out a `-static` subpackage. |
+| `TERMUX_PKG_STATICSPLIT_EXTRA_PATTERNS`   | `""`    | Extra file patterns to move into the `-static` subpackage.                                      |
+| `TERMUX_PKG_NO_STRIP`                     | `false` | Skip binary stripping.                                                                          |
+| `TERMUX_PKG_NO_SHEBANG_FIX`               | `false` | Skip rewriting script shebangs to `$TERMUX_PREFIX`.                                             |
+| `TERMUX_PKG_NO_SHEBANG_FIX_FILES`         | `""`    | Specific files excluded from shebang rewriting.                                                 |
+| `TERMUX_PKG_NO_ELF_CLEANER`               | `false` | Skip running `termux-elf-cleaner` on built ELF binaries.                                        |
+| `TERMUX_PKG_NO_REPLACE_GUESS_SCRIPTS`     | `false` | Keep upstream's `config.guess` and `config.sub` instead of replacing them.                      |
+| `TERMUX_PKG_EXTRA_UNDEF_SYMBOLS_TO_CHECK` | `""`    | Extra undefined symbols to check during the massage step.                                       |
+| `TERMUX_PKG_UNDEF_SYMBOLS_FILES`          | `""`    | Files allowed to contain undefined symbols. Set to `error` to fail on any undefined symbol.     |
+| `TERMUX_PKG_NO_OPENMP_CHECK`              | `false` | Skip checking for accidental OpenMP linking.                                                    |
+
+## Language and framework variables
+
+| Variable                              | Default                        | Purpose                                                                                                                                                |
+| ------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TERMUX_ELECTRON_MAJOR`               | See `termux_setup_electron.sh` | Major Electron version to use for an [Electron app](electron-packages.md).                                                                             |
+| `TERMUX_PKG_DISABLE_GIR`              | `false`                        | Disable GIR handling inside `termux_setup_gir`.                                                                                                        |
+| `TERMUX_PKG_VERSIONED_GIR`            | `true`                         | Look for GIR XML files under `<pkg>/gir/<version>/`. Set `false` to use `<pkg>/gir/`.                                                                  |
+| `TERMUX_PKG_SETUP_PYTHON`             | `false`                        | Install Python into the build environment.                                                                                                             |
+| `TERMUX_PKG_PYTHON_RUNTIME_DEPS`      | `""`                           | Comma-separated pip packages to install on the device. Falls back to `TERMUX_PKG_PYTHON_TARGET_DEPS` when empty. Set `false` to disable that fallback. |
+| `TERMUX_PKG_PYTHON_COMMON_BUILD_DEPS` | `""`                           | Pip build requirements installed in both cross-builds and on-device builds.                                                                            |
+| `TERMUX_PKG_PYTHON_TARGET_DEPS`       | `""`                           | Pip build requirements for on-device builds, and default runtime pip list.                                                                             |
+| `TERMUX_PKG_PYTHON_CROSS_BUILD_DEPS`  | `""`                           | Host-side pip requirements installed with `build-pip` during cross-compilation.                                                                        |
 
 ## Licenses
 
-Read the license texts for this release, including code copied into the
-package. Check each component when a project ships separately licensed
-tools. Use one comma-separated string for `TERMUX_PKG_LICENSE`, such as
-`"Apache-2.0, LGPL-2.1-or-later"`. Use `custom` for an unlisted license
-and ship its text. If a patch copies code with its own license, include
-that license in the list and ship any required notice from the source
-header with the package.
+Read the actual license files in the selected release, including any vendored or copied code.
 
-Omit `TERMUX_PKG_LICENSE_FILE` when the installer already finds everything.
-An explicit list replaces automatic detection. Include **all** required
-files, including package-specific copyright notices. For example,
-`"COPYING, COPYING.MPL, COPYING.Unicode"` preserves three separate texts.
+- Use one comma-separated string in `TERMUX_PKG_LICENSE`, such as `"Apache-2.0, LGPL-2.1-or-later"`.
+- Use `custom` for licenses not recognized by `scripts/lint-packages.sh`, and make sure the license text gets installed.
+- If a patch copies code under a different license, add that license to `TERMUX_PKG_LICENSE` and ship any required copyright notice.
+- Omit `TERMUX_PKG_LICENSE_FILE` when automatic detection already catches every required file. Setting it replaces automatic detection completely, so list **all** required files when you set it (for example, `"COPYING, COPYING.MPL, COPYING.Unicode"`).
 
 ## Versions and source URLs
 
-Prefer a stable release. Use digits, letters, dots, plus signs and
-hyphens after the initial digit. Reserve `:` for an epoch and leave the
-epoch out of the URL. For a Git snapshot, include the commit date as
-`YYYY.MM.DD` or `YYYYMMDD`. Pin the source with `TERMUX_PKG_GIT_COMMIT` and a
-branch containing it, or put the commit hash in the archive URL. A private
-variable such as `_COMMIT` has no effect unless the recipe uses it.
+Prefer stable releases over Git snapshots.
 
-For a required prerelease, dpkg sorts `2.0~rc1` before `2.0`. Check with
-`dpkg --compare-versions '2.0~rc1' lt '2.0'`. For Pacman, check the
-generated versions separately with `vercmp`. It can sort the same
-prerelease after the stable version. Flag any upgrade that would fail.
-
-Derive the upstream spelling in the quoted URL. For example, use
-`${TERMUX_PKG_VERSION%.*}` for the `1.2` directory of version `1.2.3`,
-or `${TERMUX_PKG_VERSION/\~/-}` for the tag suffix `2.0-rc1`.
-Avoid a global variable for a single substitution. Check the resulting
-URL and [updater](updating.md#automatic-updates).
+- `TERMUX_PKG_VERSION` must start with a digit, followed by digits, letters, dots, plus signs, or hyphens.
+- Reserve `:` for an epoch (for example `1:2.0`) and never include the epoch in `TERMUX_PKG_SRCURL`.
+- For Git snapshots, include the commit date as `YYYY.MM.DD` or `YYYYMMDD`, and pin the source with `TERMUX_PKG_GIT_COMMIT` plus a branch containing that commit (or put the commit hash directly in an archive URL). Custom helper variables like `_COMMIT` do nothing unless `build.sh` explicitly references them.
+- For required prereleases, `dpkg` sorts `2.0~rc1` before `2.0` (verify with `dpkg --compare-versions '2.0~rc1' lt '2.0'`). Also check Pacman sorting with `vercmp`, because Pacman can sort the same prerelease string after the stable version. Flag any upgrade ordering problem.
+- Derive upstream tag spellings inside the quoted URL using Bash parameter expansion, such as `${TERMUX_PKG_VERSION%.*}` (turns `1.2.3` into `1.2`) or `${TERMUX_PKG_VERSION/\~/-}` (turns `2.0~rc1` into `2.0-rc1`). Avoid defining extra global variables for one-off substitutions, and verify both the final URL and [automatic updates](updating.md#automatic-updates).
 
 ## Dependency lists
 
-Group dependencies and package relationships below `TERMUX_PKG_SHA256`.
-Check each output separately, including [subpackages](#subpackage-variables-namesubpackagesh).
+Place dependency and package relationship variables right below `TERMUX_PKG_SHA256`. Check the main package and each [subpackage](#subpackage-variables) separately.
 
-- Put linked shared libraries and required runtime commands in
-  `TERMUX_PKG_DEPENDS`. These packages are already available during the
-  build. Avoid duplicating them in `TERMUX_PKG_BUILD_DEPENDS`.
-- Put build-only headers and static archives in `TERMUX_PKG_BUILD_DEPENDS`.
-  Check for a separate `-static` package. If installed public headers
-  include another library's headers, consumers need those headers too.
-  Adding an Android executable to this list won't make it run on the
-  Linux host. Use a host tool or a
-  [cross-compilation helper](build-functions.md#cross-compilation-helpers).
-- Require a minimum version only for a feature or fix the package uses.
-  Recheck the list when disabling a feature or switching between bundled
-  and system libraries.
+- **`TERMUX_PKG_DEPENDS`.** Linked shared libraries and required runtime commands. The builder installs these before compiling, so do not duplicate them in `TERMUX_PKG_BUILD_DEPENDS`.
+- **`TERMUX_PKG_BUILD_DEPENDS`.** Build-only headers, `-static` archives, and cross-tools. If your package installs public headers that `#include` another library's headers, downstream users need that library too. Adding a regular Android executable here does not make it runnable on a Linux build host; use a host build or a [cross-compilation helper](build-functions.md#cross-compilation-helpers) instead.
+- Add minimum version constraints only when the package needs a specific feature or bug fix. Recheck all lists after disabling features or switching between bundled and system libraries.
 
 ## Configure options
 
-Check each `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` option against the release
-and the builder's configure helper. Omit options that repeat their defaults,
-such as `--prefix` and `--host`. Put long lists of arguments on separate
-lines, one per option.
+Verify every flag in `TERMUX_PKG_EXTRA_CONFIGURE_ARGS` against the selected release and the builder's default configure helper in `scripts/build/configure/`. Skip flags the builder already passes (such as `--prefix` and `--host`). Put multiple flags on separate lines, one option per line, for readability.
 
 ## Make and install options
 
-Use `TERMUX_PKG_EXTRA_MAKE_ARGS` for Make variables such as
-`PREFIX=$TERMUX_PREFIX`. The default Make steps pass them to both
-compilation and installation. Reserve `TERMUX_PKG_MAKE_INSTALL_TARGET`
-for a target other than `install`. Check what the Makefile uses for the
-final prefix before setting a temporary staging root with `DESTDIR`.
-
-Use `TERMUX_PKG_RM_AFTER_INSTALL` for unwanted installed files such as
-debug artifacts. Check each pattern against the staged tree. Deleting
-files from the live prefix during compilation can damage an on-device
-installation.
+- Use `TERMUX_PKG_EXTRA_MAKE_ARGS` for Make variables such as `PREFIX=$TERMUX_PREFIX`. The default build steps pass these arguments to both compile and install steps.
+- Use `TERMUX_PKG_MAKE_INSTALL_TARGET` only when the install target is not `install`. Check how the Makefile handles `PREFIX` versus `DESTDIR` before overriding paths.
+- Use `TERMUX_PKG_RM_AFTER_INSTALL` to drop unwanted outputs such as debug files or tests. Paths are relative to the staged prefix. Never delete files directly from the live `$TERMUX_PREFIX` during compilation because that can break on-device builds.
 
 ## Auto-update variables
 
-| Variable                           | Default                  | Description                                                                                      |
-| ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `TERMUX_PKG_AUTO_UPDATE`           | unset                    | See [when to enable updates](updating.md#automatic-updates) or explain why the package opts out. |
-| `TERMUX_PKG_UPDATE_METHOD`         | detected from source URL | `github`, `gitlab`, or `repology`                                                                |
-| `TERMUX_PKG_UPDATE_TAG_TYPE`       | inferred from URL        | `latest-release-tag`, `latest-regex`, or `newest-tag`                                            |
-| `TERMUX_PKG_UPDATE_VERSION_REGEXP` | unset                    | Regular expression that selects tags                                                             |
+| Variable                           | Default           | Purpose                                                                                                                     |
+| ---------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `TERMUX_PKG_AUTO_UPDATE`           | unset             | Set `true` when [automatic updates](updating.md#automatic-updates) work reliably, or `false` with a comment explaining why. |
+| `TERMUX_PKG_UPDATE_METHOD`         | inferred from URL | `github`, `gitlab`, or `repology`.                                                                                          |
+| `TERMUX_PKG_UPDATE_TAG_TYPE`       | inferred from URL | `latest-release-tag`, `latest-regex`, or `newest-tag`.                                                                      |
+| `TERMUX_PKG_UPDATE_VERSION_REGEXP` | unset             | Regular expression that selects valid release tags.                                                                         |
 
 ## The SHA-256 placeholder
 
-Use this placeholder until you download the source archive and calculate its
-checksum with `sha256sum`.
+In a draft recipe created before downloading the archive, use this exact placeholder:
 
 ```bash
 TERMUX_PKG_SHA256="Please Run sha256sum source.tar.gz and paste the value here"
 ```
 
-Replace the placeholder before the build. Never use `SKIP_CHECKSUM` to
-work around a mismatch. Check the version, URL and file you downloaded.
+Replace it with the real `sha256sum` output before building. Never guess a hash and never set `SKIP_CHECKSUM` to hide a mismatch.
 
-For `git+`, the builder can check the source tree when you supply a hash.
-Use the [Git source helper](https://github.com/termux/termux-packages/blob/master/scripts/build/get_source/termux_git_clone_src.sh)
-in the current checkout as the source of truth. Run its calculation in a
-clean checkout with the same submodules, before adding files or patches.
+For `git+` sources, the builder can verify a source tree checksum. Check [termux_git_clone_src.sh](https://github.com/termux/termux-packages/blob/master/scripts/build/get_source/termux_git_clone_src.sh) in the local checkout for the exact formula. On a clean checkout with the same submodules (before adding patches or extra files), the tree hash is computed with:
 
 ```sh
 find . -type f ! -path '*/.git/*' -print0 | xargs -0 sha256sum |
@@ -178,111 +161,91 @@ find . -type f ! -path '*/.git/*' -print0 | xargs -0 sha256sum |
 
 ## Packages with multiple sources
 
-Use matching Bash arrays for source URLs and checksums. If the archives have
-different versions, you can also use an array for the versions. Use the
-same index for the version, URL and checksum of each source. Index `[0]` is the
-primary source, `[1]` is the second source, and so on.
+Use parallel Bash arrays for `TERMUX_PKG_SRCURL`, `TERMUX_PKG_SHA256`, and optionally `TERMUX_PKG_VERSION`. Index `[0]` is the primary source, `[1]` is the second source, and so on.
 
 ```bash
 TERMUX_PKG_VERSION=(
-  "1st-source-version"
-  "2nd-source-version"
+	"1st-source-version"
+	"2nd-source-version"
 )
 TERMUX_PKG_SRCURL=(
-  "https://github.com/owner/repo/archive/refs/tags/${TERMUX_PKG_VERSION[0]}.tar.gz"
-  "https://github.com/owner/repo2/archive/refs/tags/${TERMUX_PKG_VERSION[1]}.tar.gz"
+	"https://github.com/owner/repo/archive/refs/tags/${TERMUX_PKG_VERSION[0]}.tar.gz"
+	"https://github.com/owner/repo2/archive/refs/tags/${TERMUX_PKG_VERSION[1]}.tar.gz"
 )
 TERMUX_PKG_SHA256=(
-  "sha256sum-of-1st-tarball"
-  "sha256sum-of-2nd-tarball"
+	"sha256sum-of-1st-tarball"
+	"sha256sum-of-2nd-tarball"
 )
 ```
 
-- The build system uses `TERMUX_PKG_VERSION[0]` as the version of the package,
-  including the `.deb` version field.
-- For tar archives, the builder strips the first directory from the first
-  archive. It keeps the top directory of later archives. Check the layout
-  before referring to the files.
-
-## Environment and configuration variables
-
-| Variable                    | Default                    | Description                                             |
-| --------------------------- | -------------------------- | ------------------------------------------------------- |
-| `TERMUX_TOPDIR`             | `$HOME/.termux-build`      | Base directory for the build environment                |
-| `TERMUX_PKG_MAKE_PROCESSES` | `nproc`                    | Number of `make` jobs                                   |
-| `TERMUX_ARCH`               | `aarch64`                  | Target CPU architecture                                 |
-| `TERMUX_ARCH_BITS`          | from architecture          | Target width `32` (arm, i686) or `64` (aarch64, x86_64) |
-| `TERMUX_CONTINUE_BUILD`     | `false`                    | Skip extraction and configuration. Resume at make.      |
-| `TERMUX_DEBUG_BUILD`        | `false`                    | Debug build without stripping or optimization           |
-| `TERMUX_INSTALL_DEPS`       | `false`                    | Install dependencies from repositories                  |
-| `TERMUX_QUIET_BUILD`        | `false`                    | Reduce `make` output                                    |
-| `TERMUX_SKIP_DEPCHECK`      | `false`                    | Skip dependency checks                                  |
-| `TERMUX_OUTPUT_DIR`         | `$TERMUX_SCRIPTDIR/output` | Output directory for `.deb`/`.pkg.tar.xz` files         |
+- Termux uses `TERMUX_PKG_VERSION[0]` as the package's `.deb` version.
+- For tar archives, the builder strips the top-level directory of archive `[0]`, while keeping the top-level directory of archives `[1]` and later. Check the extracted folder names before referencing them in hooks.
 
 ## Architecture conditions
 
-Set `TERMUX_PKG_PLATFORM_INDEPENDENT=true` only when the same files work
-on every supported architecture. Inspect the actual contents with `file`.
-Check for ELF binaries, native extensions, static archives and generated
-paths or metadata that vary by target. A Python package can contain any
-of these. If only a subpackage qualifies, set
-`TERMUX_SUBPKG_PLATFORM_INDEPENDENT=true` there.
+- Set `TERMUX_PKG_PLATFORM_INDEPENDENT=true` only when every installed file works identically on all architectures. Inspect the staged files with `file` to make sure there are no ELF binaries, compiled native extensions, static archives, or target-specific metadata (Python packages can contain native extensions). If only one subpackage is architecture-independent, set `TERMUX_SUBPKG_PLATFORM_INDEPENDENT=true` there instead.
+- Add a short comment near `TERMUX_PKG_EXCLUDED_ARCHES` explaining why each architecture is excluded.
+- Fix ordinary on-device build issues rather than setting `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED=true`.
+- Test `$TERMUX_ARCH_BITS` when only pointer width matters (for example, `[[ "$TERMUX_ARCH_BITS" == "32" ]]` matches both `arm` and `i686`).
+- Test `$TERMUX_ARCH` when the exact CPU architecture matters (such as NEON flags, x86 SIMD, or per-arch URLs).
 
-Keep the reason for each excluded architecture near the setting. Preserve
-useful diagnostics during cleanup. Fix ordinary on-device errors before
-considering `TERMUX_PKG_ON_DEVICE_BUILD_NOT_SUPPORTED`.
+## Environment and configuration variables
 
-Use `TERMUX_ARCH_BITS` when only the width matters. For example,
-`[[ "$TERMUX_ARCH_BITS" == "32" ]]` covers both arm and i686.
+| Variable                    | Default                    | Purpose                                                      |
+| --------------------------- | -------------------------- | ------------------------------------------------------------ |
+| `TERMUX_TOPDIR`             | `$HOME/.termux-build`      | Base directory for build working trees                       |
+| `TERMUX_PKG_MAKE_PROCESSES` | `nproc`                    | Parallel build job count                                     |
+| `TERMUX_ARCH`               | `aarch64`                  | Target CPU architecture (`aarch64`, `arm`, `i686`, `x86_64`) |
+| `TERMUX_ARCH_BITS`          | derived from arch          | `32` (`arm`, `i686`) or `64` (`aarch64`, `x86_64`)           |
+| `TERMUX_CONTINUE_BUILD`     | `false`                    | Skip extract and configure, resume at `make`                 |
+| `TERMUX_DEBUG_BUILD`        | `false`                    | Build without stripping or optimization                      |
+| `TERMUX_INSTALL_DEPS`       | `false`                    | Download prebuilt dependencies from Termux repos             |
+| `TERMUX_QUIET_BUILD`        | `false`                    | Reduce build log verbosity                                   |
+| `TERMUX_SKIP_DEPCHECK`      | `false`                    | Skip checking dependency build order                         |
+| `TERMUX_OUTPUT_DIR`         | `$TERMUX_SCRIPTDIR/output` | Output directory for `.deb` or `.pkg.tar.xz` files           |
 
-Use `TERMUX_ARCH` when the exact CPU matters. Examples include ARM NEON
-`-mfpu`, x86 SIMD, architecture-specific URLs and patches, and
-`TERMUX_PKG_EXCLUDED_ARCHES`.
+## App configuration variables
 
-## App configuration variables (`properties.sh`)
+Defined in `scripts/properties.sh` in `termux-packages/`:
 
-| Variable                  | Description                              |
-| ------------------------- | ---------------------------------------- |
-| `TERMUX_APP_PACKAGE_NAME` | App package name (default: `com.termux`) |
-| `TERMUX_APP_DATA_DIR`     | App data directory                       |
-| `TERMUX_PROJECT_DIR`      | Project root directory                   |
-| `TERMUX_PREFIX`           | Prefix path inside the build environment |
-| `TERMUX_HOME`             | Home directory path                      |
-| `TERMUX_ROOTFS`           | Root filesystem path                     |
+| Variable                  | Purpose                                                |
+| ------------------------- | ------------------------------------------------------ |
+| `TERMUX_APP_PACKAGE_NAME` | Android app ID (default: `com.termux`)                 |
+| `TERMUX_APP_DATA_DIR`     | App private data directory                             |
+| `TERMUX_PROJECT_DIR`      | Project root directory                                 |
+| `TERMUX_PREFIX`           | Target prefix path (`/data/data/com.termux/files/usr`) |
+| `TERMUX_HOME`             | Target home directory path                             |
+| `TERMUX_ROOTFS`           | Target root filesystem path                            |
 
 ## Reserved internal variables
 
-The builder sets these variables. Keep them unchanged for the main build.
-If a helper needs a different source directory for a nested project,
-limit the change to a [subshell](electron-packages.md#cmake-or-cmake-js-native-addons).
+The builder sets these variables automatically. Read them in hooks, but do not overwrite them globally. If a helper needs a different `TERMUX_PKG_SRCDIR` for a nested subproject, isolate that change in a [subshell](electron-packages.md#cmake-or-cmake-js-native-addons).
 
-| Variable                   | Description                                                              |
-| -------------------------- | ------------------------------------------------------------------------ |
-| `TERMUX_ON_DEVICE_BUILD`   | Builder selects the mode. Test it in hooks. Never assign it in a recipe. |
-| `TERMUX_HOST_PLATFORM`     | Host platform, e.g. `aarch64-linux-android`                              |
-| `TERMUX_PKG_HOSTBUILD_DIR` | Directory for tools built for the host                                   |
-| `TERMUX_PKG_BUILDDIR`      | Package build directory path                                             |
-| `TERMUX_PKG_BUILDER_DIR`   | Directory containing `build.sh`                                          |
-| `TERMUX_PKG_SRCDIR`        | Source directory of current package                                      |
-| `TERMUX_PKG_CACHEDIR`      | Source cache directory                                                   |
-| `TERMUX_PKG_MASSAGEDIR`    | Extracted package content from prefix                                    |
-| `TERMUX_PKG_TMPDIR`        | Temporary directory for current package                                  |
-| `TERMUX_COMMON_CACHEDIR`   | Shared build tools cache                                                 |
-| `TERMUX_PACKAGE_FORMAT`    | `debian` (default) or `pacman`                                           |
-| `TERMUX_PYTHON_VERSION`    | Latest Python version in the package tree                                |
-| `TERMUX_PYTHON_HOME`       | Target Python library directory, `$TERMUX_PREFIX/lib/python<X.Y>`        |
+| Variable                   | Purpose                                                                     |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `TERMUX_ON_DEVICE_BUILD`   | `true` on device, `false` in Docker cross-builds. Test it, never assign it. |
+| `TERMUX_HOST_PLATFORM`     | Target triple, such as `aarch64-linux-android`                              |
+| `TERMUX_PKG_HOSTBUILD_DIR` | Working directory for host-compiled tools                                   |
+| `TERMUX_PKG_BUILDDIR`      | Working directory for target compilation                                    |
+| `TERMUX_PKG_BUILDER_DIR`   | Directory containing `build.sh` and patches                                 |
+| `TERMUX_PKG_SRCDIR`        | Extracted upstream source directory                                         |
+| `TERMUX_PKG_CACHEDIR`      | Downloaded source archive cache directory                                   |
+| `TERMUX_PKG_MASSAGEDIR`    | Staged files extracted from `$TERMUX_PREFIX` before packaging               |
+| `TERMUX_PKG_TMPDIR`        | Package-specific temporary directory                                        |
+| `TERMUX_COMMON_CACHEDIR`   | Shared cache for downloaded build tools                                     |
+| `TERMUX_PACKAGE_FORMAT`    | `debian` (default) or `pacman`                                              |
+| `TERMUX_PYTHON_VERSION`    | Current Python version in `termux-packages/`                                |
+| `TERMUX_PYTHON_HOME`       | Target Python library path (`$TERMUX_PREFIX/lib/python<X.Y>`)               |
 
-## Subpackage variables (`{name}.subpackage.sh`)
+## Subpackage variables
 
-If one source builds several independently useful tools, consider one
-recipe with a subpackage for each tool. Keep a parent that installs all
-of them only if that matches how users install the suite.
+When one upstream source produces several independently useful tools or libraries, you can split them into `{name}.subpackage.sh` files next to `build.sh`. Keep a parent package that installs everything only if that matches how users expect to install the suite.
 
-| Variable                             | Default        | Description                              |
-| ------------------------------------ | -------------- | ---------------------------------------- |
-| `TERMUX_SUBPKG_DESCRIPTION`          | (required)     | Short description                        |
-| `TERMUX_SUBPKG_INCLUDE`              | (required)     | Space/newline-separated files to include |
-| `TERMUX_SUBPKG_DEPEND_ON_PARENT`     | unset          | `deps` or `unversioned`                  |
-| `TERMUX_SUBPKG_DEPENDS`              | `""`           | Additional dependencies                  |
-| `TERMUX_SUBPKG_EXCLUDED_ARCHES`      | `""`           | Excluded architectures                   |
-| `TERMUX_SUBPKG_PLATFORM_INDEPENDENT` | parent setting | Override for this subpackage.            |
+| Variable                             | Default        | Purpose                                                                                      |
+| ------------------------------------ | -------------- | -------------------------------------------------------------------------------------------- |
+| `TERMUX_SUBPKG_DESCRIPTION`          | required       | Short one-line description                                                                   |
+| `TERMUX_SUBPKG_INCLUDE`              | required       | Space- or newline-separated paths (relative to `$TERMUX_PREFIX`) to move into the subpackage |
+| `TERMUX_SUBPKG_DEPEND_ON_PARENT`     | unset          | `deps` (inherit parent deps) or `unversioned`                                                |
+| `TERMUX_SUBPKG_DEPENDS`              | `""`           | Additional runtime dependencies for this subpackage                                          |
+| `TERMUX_SUBPKG_EXCLUDED_ARCHES`      | `""`           | Architectures to skip for this subpackage                                                    |
+| `TERMUX_SUBPKG_PLATFORM_INDEPENDENT` | parent setting | Override architecture independence for this subpackage                                       |

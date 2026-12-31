@@ -1,30 +1,21 @@
 # Qt and KDE porting
 
-Use this reference for packages that use Qt5 or Qt6, including KDE and Plasma
-apps, standalone Qt apps and CMake projects that link against Qt libraries.
-Check the source for `find_package(Qt6` or `find_package(Qt5` and the dependencies
-for `kf6-*` or `kf5-*` frameworks.
+Use this reference for Qt5, Qt6, KDE, and Plasma packages, including standalone Qt apps and CMake projects linking Qt or KDE Frameworks (`find_package(Qt6`, `find_package(Qt5`, `kf6-*`, or `kf5-*`).
 
 ## Common build settings
 
-Check the package's source code to see which of these settings it needs.
+Check the package's `CMakeLists.txt` to see which of these settings apply before adding them:
 
-| What to add                                         | What to verify first                                                                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `extra-cmake-modules` in `TERMUX_PKG_BUILD_DEPENDS` | Check whether `CMakeLists.txt` uses `find_package(ECM`, `include(ECMInstallIcons)` or an `ecm_*` macro.                                     |
-| `-DCMAKE_SYSTEM_NAME=Linux`                         | Check whether `if(CMAKE_SYSTEM_NAME STREQUAL "Linux")` or `if(UNIX AND NOT APPLE)` controls features the package needs.                     |
-| `-DKDE_INSTALL_QMLDIR=lib/qt6/qml`                  | Check whether the package installs QML files using `install(... DESTINATION ${KDE_INSTALL_QMLDIR}` or `qt_install_qml_files`.               |
-| `-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins`         | Check whether the package installs Qt plugins using `install(... DESTINATION ${KDE_INSTALL_QTPLUGINDIR}`.                                   |
-| `KF6_HOST_TOOLING`                                  | Check whether the package uses KF6 modules that need host tools. Look for `kconfig_compiler_kf6` or `find_package(KF6` in `CMakeLists.txt`. |
+| Setting                                             | Check in `CMakeLists.txt` first                                                                             |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `extra-cmake-modules` in `TERMUX_PKG_BUILD_DEPENDS` | Uses `find_package(ECM`, `include(ECMInstallIcons)`, or `ecm_*` macros                                      |
+| `-DCMAKE_SYSTEM_NAME=Linux`                         | Uses `if(CMAKE_SYSTEM_NAME STREQUAL "Linux")` or `if(UNIX AND NOT APPLE)` to gate required desktop features |
+| `-DKDE_INSTALL_QMLDIR=lib/qt6/qml`                  | Installs QML files via `KDE_INSTALL_QMLDIR` or `qt_install_qml_files`                                       |
+| `-DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins`         | Installs Qt plugins via `KDE_INSTALL_QTPLUGINDIR`                                                           |
+| `KF6_HOST_TOOLING`                                  | Uses KF6 modules with host code generators (look for `kconfig_compiler_kf6` or `find_package(KF6`)          |
 
-Only set `-DCMAKE_SYSTEM_NAME=Linux` if the project would otherwise skip
-a required desktop feature that works on Termux. Check that it still
-builds for Android.
-
-For example, if the build runs `kconfig_compiler_kf6`, add
-`kf6-kconfig-cross-tools` to the
-[build dependencies](build-variables.md#package-build-script-variables-buildsh).
-Tell CMake where to find it when cross-compiling.
+- Set `-DCMAKE_SYSTEM_NAME=Linux` only when upstream would otherwise skip a desktop feature that actually works in Termux, and verify the Android build still compiles cleanly.
+- When cross-compiling KF6 packages that invoke host generators (such as `kconfig_compiler_kf6`), add `kf6-kconfig-cross-tools` to `TERMUX_PKG_BUILD_DEPENDS` and pass the cross-tools path only for cross-builds:
 
 ```bash
 termux_step_pre_configure() {
@@ -34,30 +25,22 @@ termux_step_pre_configure() {
 }
 ```
 
-For Qt5 and KF5 packages, replace `qt6` with `qt5` in the install directories and use
-`-DKF5_HOST_TOOLING=$TERMUX_PREFIX/opt/kf5/cross/lib/cmake/` in the pre-configure step.
+- For Qt5 and KF5 packages, replace `qt6` with `qt5` in install paths and use `-DKF5_HOST_TOOLING=$TERMUX_PREFIX/opt/kf5/cross/lib/cmake/`.
 
-## Other dependencies
+## Dependencies and metapackages
 
-- Use `kf5-kconfig-cross-tools` for `kconfig_compiler_kf5`. Check for
-  `kf6-kdoctools` or `kf5-doctools` when building documentation.
-- Put framework libraries used by the installed app in its runtime
-  dependencies. Keep tools such as `extra-cmake-modules` in the build list
-  unless installed files also need them.
-- For GLib host tools, use the [GLib wrapper](build-functions.md#cross-compilation-helpers).
-  If the package compiles Vala, check whether it needs `valac` at build time.
-  Follow the [GIR setup](gir.md#gir-setup-in-buildsh) if it uses introspection.
-- For a new KDE app, check whether `kde-applications` should depend on it.
-  Follow the existing metapackage structure.
+- Use `kf5-kconfig-cross-tools` for `kconfig_compiler_kf5`, and check `kf6-kdoctools` or `kf5-doctools` when building KDE documentation.
+- Put Qt and KDE framework libraries used at runtime in `TERMUX_PKG_DEPENDS`. Keep build-only helpers like `extra-cmake-modules` in `TERMUX_PKG_BUILD_DEPENDS` unless installed files reference them.
+- For GLib host generators, use the [GLib pkg-config wrapper](build-functions.md#cross-compilation-helpers). Add `valac` to build dependencies if the package compiles Vala, and check [GIR setup](gir.md#gir-setup-in-buildsh) if it uses introspection.
+- For a new KDE application, check whether Termux's `kde-applications` metapackage should include it.
 
-## Source URLs
+## KDE source URLs
 
-Check `invent.kde.org` for the project homepage and
-`download.kde.org/stable/` for versioned release archives.
+Check `invent.kde.org` for upstream KDE project homepages and `download.kde.org/stable/` for official versioned release archives.
 
 ## Disabling hardware and X11 modules
 
-This example disables hardware modules for a Plasma build.
+Android lacks desktop hardware daemons (`udev`, `/dev/input`, Wayland compositor drivers). Check `CMakeLists.txt` for `BUILD_KCM_*` or `WITH_*` options and disable only the unsupported modules:
 
 ```bash
 TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
@@ -67,5 +50,8 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
 "
 ```
 
-Check each package for `BUILD_KCM_*` or `WITH_*` flags related to X11, udev
-or hardware.
+## Edge cases to check
+
+- [ ] QML and Qt plugin install paths point to `lib/qt6/...` (or `lib/qt5/...`), not Linux defaults.
+- [ ] `KF6_HOST_TOOLING` (or `KF5_HOST_TOOLING`) is gated behind `[[ "$TERMUX_ON_DEVICE_BUILD" == "false" ]]` so on-device builds still work.
+- [ ] Qt-specific dependencies used only by a subpackage or plugin live in that subpackage's `TERMUX_SUBPKG_DEPENDS`.

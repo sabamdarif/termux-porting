@@ -1,43 +1,74 @@
-# Building complex packages
+# Complex packages and build ecosystems
 
-## Git submodules
+Use this reference as Termux-specific knowledge for non-trivial build systems, host tools, and language ecosystems (Rust, Go, Python, Haskell). Verify details against the local `termux-packages/` checkout and adapt patterns to the specific package.
 
-Use a `git+https://` source if the release archive lacks required submodules.
-The [Git source helper](https://github.com/termux/termux-packages/blob/master/scripts/build/get_source/termux_git_clone_src.sh)
-fetches them recursively. Check its log before adding another download step.
-If a submodule uses SSH, check whether the helper retries over HTTPS.
-A failure during cloning happens before `termux_step_post_get_source` runs.
+## Sources and build systems
 
-## Host builds (`TERMUX_PKG_HOSTBUILD`)
+### Git submodules
 
-Code and header generators run on the machine doing the build. An Android
-executable usually cannot run on a Linux build host. On the device, the
-build can often run the generator it just compiled. For cross-builds,
-check whether a `*-cross-tools` or `*-cross` package already provides the
-tool. For example, `glib-cross` provides
-`glib-genmarshal` and `glib-compile-schemas`. See the
-[cross-compilation helpers](build-functions.md#cross-compilation-helpers)
-before adding a host build.
+If upstream's release tarball omits required Git submodules, switch `TERMUX_PKG_SRCURL` to a pinned `git+https://` URL. The [Git source helper](https://github.com/termux/termux-packages/blob/master/scripts/build/get_source/termux_git_clone_src.sh) clones submodules recursively.
 
-Check whether the release already includes the generated files. A separate
-build directory can make a build system regenerate them. Use a host build
-only for tools that run on the host. Keep toolchain changes in the
-package's own build directory. Never run `sudo` or modify the shared NDK
-in a recipe.
+- Check the helper's log before writing manual clone commands.
+- Note that clone errors (including SSH submodule URLs) happen before `termux_step_post_get_source()` runs.
 
-The [host step](build-functions.md#choose-the-smallest-override) runs
-before ordinary patches. For a source fix needed by the host tool, use
-the [builder's pre-host patch step](https://github.com/termux/termux-packages/blob/master/scripts/build/termux_step_handle_host_build.sh).
-It applies `*.patch.beforehostbuild` to the shared source and substitutes
-only `@TERMUX_PREFIX@`. Check that the fix also works for the target.
+### Bundled libraries
+
+Prefer packaged Termux libraries over bundled copies whenever upstream supports a flag for them:
+
+```bash
+# CMake:     -DUSE_SYSTEM_ZLIB=ON -DUSE_BUNDLED_LIBFOO=OFF
+# Meson:     -Dzlib=system   (or -Duse_system_libs=true)
+# Autotools: --with-system-zlib --without-bundled-libfoo
+```
+
+- If no flag exists, check whether a small [source patch](patch-workflow.md) can switch to the system library.
+- Keep a bundled library only when upstream relies on custom changes missing from the Termux version.
+- Check for [duplicate installed files](pr-checklist.md#check-the-recipe) so bundled headers or libraries do not collide with existing Termux packages.
+
+### Meson wrap dependencies
+
+Meson `.wrap` files under `subprojects/` try to download sources at configure time, which fails during offline build phases.
+
+- Disable wrap downloads and use system libraries whenever possible:
+
+```bash
+TERMUX_PKG_EXTRA_CONFIGURE_ARGS="--wrap-mode=nodownload -Dfoo=system"
+TERMUX_PKG_DEPENDS="libfoo"
+```
+
+- If the project requires the wrapped source, declare it as a [second source archive](build-variables.md#packages-with-multiple-sources) and move its extracted directory into `subprojects/<wrap-directory-name>` inside `termux_step_post_get_source()`.
+
+### Autotools
+
+- **Check whether `configure` is regenerated.** If the recipe runs `autoreconf`, patch `configure.ac`, `Makefile.am`, or `.m4` macros and verify the regenerated script. If the recipe runs upstream's shipped `configure` directly, patching `configure.ac` alone has no effect. Skip files the builder replaces automatically (`config.guess` and `config.sub`).
+- **Cross-compile cache variables.** Read `config.log` when a configure probe fails. Set a cache variable (such as `ac_cv_func_malloc_0_nonnull=yes`) only after verifying that result is true on Android Bionic. If a link probe misses a function, check whether the NDK defines it as an inline header function at the target API level.
+- **Libtool shared libraries.** If libtool refuses to build shared libraries, check `allow_undefined_flag`, [patch the source macro](patch-workflow.md) if broken, and run `autoreconf -fi` after patches apply (see [build step order](build-functions.md#build-steps-you-can-override)).
+
+## Host builds and generated files
+
+### Host builds with `TERMUX_PKG_HOSTBUILD`
+
+Cross-compilation runs on an `x86_64` Linux host, so code generators compiled for Android cannot run during the build (on-device builds can usually run them directly).
+
+Before adding `TERMUX_PKG_HOSTBUILD=true`:
+
+1. Check if a Termux `*-cross` or `*-cross-tools` package already provides the host tool (for example, `glib-cross` provides `glib-compile-schemas` and `glib-genmarshal`). See [Cross-compilation helpers](build-functions.md#cross-compilation-helpers).
+2. Check whether the release archive already ships pre-generated files (sometimes building in a separate directory triggers unnecessary regeneration).
+
+When you do need a host build:
+
+- Build only the host tool inside `$TERMUX_PKG_HOSTBUILD_DIR`. Never run `sudo` or modify the shared NDK.
+- `termux_step_host_build` runs **before** normal `*.patch` files are applied. If the host build itself needs a source fix, name the patch `*.patch.beforehostbuild` (see [termux_step_handle_host_build.sh](https://github.com/termux/termux-packages/blob/master/scripts/build/termux_step_handle_host_build.sh)). That step expands only `@TERMUX_PREFIX@`, and the patch stays applied for the target build too.
 
 ```bash
 TERMUX_PKG_HOSTBUILD=true
+
 termux_step_host_build() {
 	cd "$TERMUX_PKG_HOSTBUILD_DIR"
 	"$TERMUX_PKG_SRCDIR/configure"
 	make -j "$TERMUX_PKG_MAKE_PROCESSES" mytool
 }
+
 termux_step_pre_configure() {
 	if [[ "$TERMUX_ON_DEVICE_BUILD" == "false" ]]; then
 		export MY_TOOL="$TERMUX_PKG_HOSTBUILD_DIR/mytool"
@@ -45,15 +76,14 @@ termux_step_pre_configure() {
 }
 ```
 
-## Host builds with Ubuntu packages (`termux_download_ubuntu_packages`)
+### Host builds with Ubuntu packages
 
-When the builder image lacks host tools or libraries, download Ubuntu `.deb`
-packages and extract them into a separate directory.
+If the Docker builder image lacks Linux host libraries or tools needed by `termux_step_host_build`, extract Ubuntu `.deb` packages into `$TERMUX_PKG_HOSTBUILD_DIR/ubuntu_packages` using `termux_download_ubuntu_packages`.
 
 ```bash
 TERMUX_PKG_HOSTBUILD=true
 
-# Set the same paths in host_build and pre_configure.
+# Reuse the same host paths in both host_build and pre_configure.
 _load_ubuntu_packages() {
 	export HOSTBUILD_ROOTFS="${TERMUX_PKG_HOSTBUILD_DIR}/ubuntu_packages"
 	export LD_LIBRARY_PATH="${HOSTBUILD_ROOTFS}/usr/lib/x86_64-linux-gnu:${HOSTBUILD_ROOTFS}/usr/lib"
@@ -61,26 +91,25 @@ _load_ubuntu_packages() {
 }
 
 termux_step_host_build() (
-	[[ "$TERMUX_ON_DEVICE_BUILD" == "true" ]] && return   # Skip inside on-device builds.
-	local -a ubuntu_packages=( "libfoo-dev" "libbar0" )   # Include indirect dependencies.
+	[[ "$TERMUX_ON_DEVICE_BUILD" == "true" ]] && return
+	local -a ubuntu_packages=("libfoo-dev" "libbar0")
 	termux_download_ubuntu_packages "${ubuntu_packages[@]}"
 	local HOSTBUILD_ROOTFS="${TERMUX_PKG_HOSTBUILD_DIR}/ubuntu_packages"
 
-	# Fix absolute paths in .pc files and broken relative symlinks.
+	# Rewrite absolute paths in .pc files and inspect broken relative symlinks.
 	find "$HOSTBUILD_ROOTFS" -type f -name '*.pc' \
 		-exec sed -i "s|=/usr|=$HOSTBUILD_ROOTFS/usr|g" {} +
-	find "${HOSTBUILD_ROOTFS}/usr/lib/x86_64-linux-gnu" -xtype l \
-		-print
-	# Check each broken link and point it at the matching extracted library.
+	find "${HOSTBUILD_ROOTFS}/usr/lib/x86_64-linux-gnu" -xtype l -print
 
 	_load_ubuntu_packages
 	unset AR CC CFLAGS CPPFLAGS CXX CXXFLAGS LD LDFLAGS PKG_CONFIG STRIP
 	export PKG_CONFIG_PATH="${HOSTBUILD_ROOTFS}/usr/lib/x86_64-linux-gnu/pkgconfig"
 	export CFLAGS="-I${HOSTBUILD_ROOTFS}/usr/include"
 	cmake -G Ninja -S "${TERMUX_PKG_SRCDIR}" \
-		-DCMAKE_PREFIX_PATH="${HOSTBUILD_ROOTFS}/usr" -DCMAKE_INSTALL_PREFIX="${HOSTBUILD_ROOTFS}/usr"
+		-DCMAKE_PREFIX_PATH="${HOSTBUILD_ROOTFS}/usr" \
+		-DCMAKE_INSTALL_PREFIX="${HOSTBUILD_ROOTFS}/usr"
 	ninja -j "${TERMUX_PKG_MAKE_PROCESSES}" install
-	# The subshell keeps these changes out of the target build.
+	# Using a subshell keeps unset/host variables out of the target build.
 )
 
 termux_step_pre_configure() {
@@ -91,121 +120,53 @@ termux_step_pre_configure() {
 }
 ```
 
-If needed, run `termux_setup_meson` or `termux_setup_cmake` inside the
-subshell after clearing the NDK variables. Use package names for the builder
-image's Ubuntu release. Check
-packages.ubuntu.com or run `apt-cache show` to find the names. List indirect
-dependencies explicitly and use `ldd` or linker errors to find missing
-libraries.
+- List indirect Ubuntu dependencies explicitly (check `apt-cache show`, `packages.ubuntu.com`, or `ldd` errors for the builder's Ubuntu release).
+- If needed, call `termux_setup_cmake` or `termux_setup_meson` inside the subshell after clearing the NDK variables.
 
-## Bundled libraries
+### Shell completions
 
-Prefer the system library when the build supports it.
+Check whether the release archive ships completions or whether the CLI generates them (for example `foo completions bash`).
 
-```bash
-# CMake:      -DUSE_SYSTEM_ZLIB=ON -DUSE_BUNDLED_LIBFOO=OFF
-# Meson:      -Dzlib=system   (or -Duse_system_libs=true)
-# Autotools:  --with-system-zlib --without-bundled-libfoo
-```
+- For cross-builds where the binary generates completions, run a [host build](#host-builds-with-termux_pkg_hostbuild) (or host-target `cargo run` for Rust) inside a subshell so Android build variables stay intact.
+- Install completions under `$TERMUX_PREFIX` using the actual command name (here `foo`):
 
-If no option selects the system library, check whether a small
-[source patch](patch-workflow.md) can do it. Keep a bundled library if
-upstream needs changes missing from the Termux version. Check for
-[duplicate files](pr-checklist.md#check-the-recipe) before installation.
-
-## Autotools
-
-Check which files the recipe regenerates. When it runs `autoreconf`,
-patch the relevant `configure.ac`, `Makefile.am` or macro and verify the
-generated result. If it runs the shipped `configure` directly, a change
-to `configure.ac` alone has no effect. If one build mode uses the shipped
-script and another regenerates it, patch and verify both paths.
-Skip files the builder replaces by default, such as `config.guess` and
-`config.sub`.
-
-Read `config.log` when a test fails during cross-compilation. Only set a
-cache variable if you know the correct result for the target. For example,
-use `ac_cv_func_malloc_0_nonnull=yes` if the test cannot run on the host
-and you have verified that result for the target.
-If a link test misses a function, check whether the NDK provides it
-inline. Try the probe with the correct header and target API level.
-
-If libtool cannot build shared libraries, check `allow_undefined_flag`.
-[Patch the source macro](patch-workflow.md) if it is wrong. Regenerate
-`configure` with `autoreconf -fi` after the relevant patches have applied.
-Check [when the build steps run](build-functions.md#build-steps-you-can-override)
-before picking a hook.
-
-## Shell completions
-
-Check the release files and the program's help. If the program generates
-completions, use a [host build](#host-builds-termux_pkg_hostbuild).
-For Rust, use the host target
-with `cargo run`. If you need to change build variables for this step, do
-it in a subshell so the Android build keeps its settings.
-
-Use the installed command name in each filename. For a command named `foo`,
-install the files under `$TERMUX_PREFIX` as follows.
-
-| Shell | File                                       |
+| Shell | Install path under `$TERMUX_PREFIX`        |
 | ----- | ------------------------------------------ |
 | Bash  | `share/bash-completion/completions/foo`    |
 | Fish  | `share/fish/vendor_completions.d/foo.fish` |
 | Zsh   | `share/zsh/site-functions/_foo`            |
 
-## Rust
+## Language ecosystems
 
-For a standard Cargo binary, check whether the [default install step](build-functions.md#choose-the-smallest-override)
-can run `cargo install` in the directory containing `Cargo.toml`. Call
-`termux_setup_rust` before that step. Use a custom build like the example
-below when the package needs separate compilation and installation.
+### Rust
 
-Keep crate changes local to the package. Do not edit the shared Cargo cache.
-`cargo fetch` downloads crates into that cache. Editing them can break other
-packages.
-
-Use `cargo vendor` and point `Cargo.toml` at the local copy. Check each
-version of the affected crate in `Cargo.lock`. Generate patches with
-[savepatch](patch-workflow.md) and [apply the `*.vendor.diff` files](termux-paths.md#applying-diff-files-manually)
-after vendoring.
+For standard Cargo binaries, check whether the [default install step](build-functions.md#choose-the-smallest-override) works after calling `termux_setup_rust`. Use custom `termux_step_make` and `termux_step_make_install` functions when the package needs extra build steps or files:
 
 ```bash
 termux_step_make() {
 	termux_setup_rust
 	cargo build --jobs "$TERMUX_PKG_MAKE_PROCESSES" --target "$CARGO_TARGET_NAME" --release
 }
+
 termux_step_make_install() {
 	install -Dm755 "target/${CARGO_TARGET_NAME}/release/mybinary" "$TERMUX_PREFIX/bin/mybinary"
 }
 ```
 
-- For `openssl-sys`, use `export OPENSSL_DIR="$TERMUX_PREFIX" OPENSSL_LIB_DIR="$TERMUX_PREFIX/lib" OPENSSL_INCLUDE_DIR="$TERMUX_PREFIX/include"`
-- For `ring`, use a version that supports Android or try `aws-lc-rs`.
-- If `cc` picks the wrong compiler, set variables for the actual target. For aarch64, use `export CC_aarch64_linux_android="$CC" CXX_aarch64_linux_android="$CXX" AR_aarch64_linux_android="$AR"`
-- If `Cargo.lock` needs a change, update only the affected crate in the source repo and [save the change](patch-workflow.md).
-- If a crate cannot import a shared memory module on Android, check its
-  [POSIX shared memory fallback](porting-problems.md#posix-shared-memory).
+Common Rust porting notes:
 
-### Rust alignment assertions on i686
+- **Never patch the shared Cargo cache.** `cargo fetch` writes to a shared cache. Instead, run `cargo vendor`, point `Cargo.toml` at the vendored directory, check all versions of the crate in `Cargo.lock`, generate `*.vendor.diff` with [`scripts/savepatch`](patch-workflow.md), and [apply them after vendoring](termux-paths.md#applying-diff-files-manually).
+- **`openssl-sys`.** Export `OPENSSL_DIR="$TERMUX_PREFIX" OPENSSL_LIB_DIR="$TERMUX_PREFIX/lib" OPENSSL_INCLUDE_DIR="$TERMUX_PREFIX/include"`.
+- **`ring`.** Use an Android-compatible version or switch to `aws-lc-rs` if upstream supports it.
+- **`cc` crate picks the wrong compiler.** Export target-specific variables, such as `CC_aarch64_linux_android="$CC" CXX_aarch64_linux_android="$CXX" AR_aarch64_linux_android="$AR"`.
+- **`Cargo.lock` updates.** Update only the affected crate in the source repo and save the change as a patch.
+- **Shared memory crates.** Check [POSIX shared memory](porting-problems.md#posix-shared-memory) and [`memfd_create` on Android](porting-problems.md#memfd_create-on-android).
 
-On `i686-linux-android`, an `f64` occupies 8 bytes but requires only
-4-byte alignment. If `const_assert_eq!` fails, check the type's layout.
-For types that should share the alignment of their `f64` fields, compare
-their alignment with `core::mem::align_of::<f64>()` instead of a fixed
-`8`. Keep the `size_of` checks and any stricter alignment the type requires.
-Check the assertions on i686 and a 64-bit target.
+#### Rust alignment assertions on `i686`
 
-## Go
+On `i686-linux-android`, an `f64` is 8 bytes wide but has only 4-byte alignment. If `const_assert_eq!` fails on `i686`, check the struct layout. For types whose alignment should match `f64`, compare against `core::mem::align_of::<f64>()` instead of a hardcoded `8` (keep `size_of` checks and stricter explicit alignments intact). Test on both `i686` and a 64-bit target.
 
-If you bypass upstream's Makefile, preserve required generation steps and
-version flags. Archives lack `.git`. Supply the selected version and revision
-through upstream's variables or use a pinned Git source if it needs Git
-metadata. Check the installed command's version output.
-
-Keep cgo enabled where possible. A fully static binary can work in one
-Termux installation and fail in the Google Play version. If upstream
-sets `CGO_ENABLED=0`, check the installed binary with `file` and test it
-on the supported Termux variants.
+### Go
 
 ```bash
 TERMUX_PKG_BUILD_IN_SRC=true
@@ -213,103 +174,52 @@ TERMUX_PKG_BUILD_IN_SRC=true
 termux_step_pre_configure() {
 	termux_setup_golang
 }
+
 termux_step_make() {
 	go build -o mybinary ./cmd/mybinary
 }
+
 termux_step_make_install() {
 	install -Dm700 mybinary "$TERMUX_PREFIX/bin/mybinary"
 }
 ```
 
-- For CGo, use `export CGO_CFLAGS="$CFLAGS" CGO_LDFLAGS="$LDFLAGS" CGO_ENABLED=1`
-- If `os/user` needs `/etc/passwd`, try `os.Getenv("HOME")` or build with `-tags android`.
-- For DNS resolver issues, try `export GOFLAGS="-tags netgo"`
+Common Go porting notes:
 
-## Haskell and Cabal
+- **Bypassing upstream Makefiles.** Preserve code generation steps and version `-ldflags`. Release tarballs lack `.git`, so pass the version/revision variables directly (or use a pinned Git source if Git metadata is required) and verify `foo --version`.
+- **Keep CGo enabled when possible.** Pure static Go binaries (`CGO_ENABLED=0`) can fail on Google Play Termux builds even if they work on F-Droid builds. If upstream sets `CGO_ENABLED=0`, inspect the binary with `file` and test on supported Termux variants.
+- **CGo flags.** `export CGO_CFLAGS="$CFLAGS" CGO_LDFLAGS="$LDFLAGS" CGO_ENABLED=1`.
+- **`os/user` needing `/etc/passwd`.** Fall back to `os.Getenv("HOME")` or try `-tags android`.
+- **DNS resolution failures.** Try `export GOFLAGS="-tags netgo"`.
 
-Prefer versioned Hackage archives. If a dependency needs a fix, unpack
-the selected version locally, [apply the patch](termux-paths.md#applying-diff-files-manually)
-and register that directory under `packages:` in `cabal.project.local`.
-Check the build plan to confirm Cabal uses the patched copy.
+### Python packages from PyPI
 
-## Python packages from PyPI
+Before creating a dedicated Termux recipe for a PyPI package, ask the user to test on-device installation:
 
-Before adding a separate recipe for a PyPI module, ask the user to try
-`pip install NAME` on the device. If that fails, check the build requirements
-and try `pip install --no-build-isolation NAME` with those requirements
-installed. Check that the module imports or the command runs.
+1. Try `pip install NAME`.
+2. If that fails, install its build dependencies and try `pip install --no-build-isolation NAME`, then verify the module imports or runs.
+3. If both fail (or if on-device compilation is prohibitively slow), record the errors or build time and device details for the PR justification.
 
-If both methods fail, record the errors. A slow on-device build can also
-justify a recipe. Report the build time and device in the PR.
+For packaged Python apps:
 
-Check which modules the host imports and which the app imports on Android.
-Use the [Python dependency variables](build-variables.md#package-build-script-variables-buildsh)
-for unmodified pip modules. Check the generated `postinst` before adding
-another pip invocation. For packages with distribution aliases, verify
-each installed `METADATA` file has the intended name.
+- Use the [Python dependency variables](build-variables.md#language-and-framework-variables) (`TERMUX_PKG_PYTHON_*`) for unmodified pip modules instead of writing custom `postinst` pip commands (check the builder's generated `postinst` first).
+- Separate host-side build imports from device runtime imports.
+- When a package uses distribution aliases, verify each installed `METADATA` file has the expected distribution name.
 
-## Python C/C++ extensions
+### Python C and C++ extensions
 
 ```bash
 TERMUX_PKG_BUILD_DEPENDS="python-cross-compilation-scripts, python-pip"
+
 termux_step_make() {
 	pip install --no-deps --no-build-isolation --target="$TERMUX_PKG_BUILDDIR/pip-target" "$TERMUX_PKG_SRCDIR"
 }
 ```
 
-When the builder provides `pip` for both build modes, use it so the recipe
-also works on device.
+- Use the builder's `pip` wrapper so the recipe works in both cross-builds and on-device builds.
+- Fix hardcoded paths in `setup.py` with a [source patch](patch-workflow.md).
+- For GLib extensions, call `termux_setup_glib_cross_pkg_config_wrapper` so `PKG_CONFIG_LIBDIR` points at the right files.
 
-Fix hardcoded paths in `setup.py` with a [source patch](patch-workflow.md).
-Find which Termux package provides any missing native headers. For GLib,
-`termux_setup_glib_cross_pkg_config_wrapper` sets `PKG_CONFIG_LIBDIR`.
+### Haskell and Cabal
 
-## Meson wrap dependencies
-
-Wraps in `subprojects/` can download dependencies at configure time. This fails
-when network access is unavailable after the source download. Disable wrap
-downloads and use system libraries if possible.
-
-```bash
-TERMUX_PKG_EXTRA_CONFIGURE_ARGS="--wrap-mode=nodownload -Dfoo=system"
-TERMUX_PKG_DEPENDS="libfoo"
-```
-
-If the build needs the bundled source, add it as a
-[second archive](build-variables.md#packages-with-multiple-sources).
-Check the extracted directory name and move it under `subprojects/`
-using the name in the wrap file. Do this in `termux_step_post_get_source`.
-
-## Android API levels
-
-If Clang is missing `__ANDROID_MIN_SDK_VERSION__`, check the compiler
-command first. Its Android target should include the selected
-[API level](build-variables.md#package-build-script-variables-buildsh),
-for example `aarch64-linux-android24`. Use the builder's target for the
-current architecture. Fix a wrong target before adding flags. Do not
-define the macro by hand or copy headers to hide the problem.
-
-The default API level is 24. Raising it reduces the range of supported Android
-versions. Consider whether a fallback can support older versions before raising it.
-
-```bash
-TERMUX_PKG_API_LEVEL=28
-```
-
-| Symbol                                              | Min API             |
-| --------------------------------------------------- | ------------------- |
-| `sendfile` (full)                                   | 21                  |
-| `getifaddrs`/`freeifaddrs`, `pthread_barrierattr_*` | 24 (bugs before 28) |
-| `pthread_getname_np`                                | 26                  |
-| `posix_spawn`                                       | 28                  |
-| `reallocarray`, `timespec_get`                      | 29                  |
-| `mallinfo2`                                         | 31                  |
-
-## If a fix is still missing
-
-Search upstream issues for the failing symbol and terms such as "Android",
-"Termux" or "NDK". Check whether upstream has already fixed the issue in
-a later release. If so, [backport the fix](patch-workflow.md#write-one-fix)
-to the selected version. Otherwise check the
-[Bionic alternatives](porting-problems.md#bionic-libc-differences) and
-[unsupported subsystems](porting-problems.md#disabling-unsupported-subsystems).
+Prefer versioned Hackage archives. If a Haskell dependency requires a patch, unpack that exact version locally, [apply the `.diff` manually](termux-paths.md#applying-diff-files-manually), and register its directory under `packages:` in `cabal.project.local`. Inspect the Cabal build plan to verify it selects the patched local copy.

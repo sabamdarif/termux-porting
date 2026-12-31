@@ -1,65 +1,49 @@
-# Common porting problems and fixes
+# Common porting problems
 
-Use these examples to diagnose the problem. For source changes, edit the
-source repo and [generate each patch](patch-workflow.md).
+Use this reference as diagnostic knowledge when a build or installed program fails on Android or Termux. If you know a cleaner fix that fits Termux and the upstream codebase, use it. For any upstream source change, edit the source repo and [generate a patch](patch-workflow.md).
 
 ## Bionic libc differences
 
-Check what the caller expects before replacing a missing function. A stub
-that reports success without doing the work can break the program. Check
-the upstream tests for the original behavior. If an operation must leave
-symlink targets untouched, test links to both files and directories.
-Include a directory path with a trailing slash and verify that the
-target's permissions stay unchanged.
+Android uses Bionic libc instead of glibc. Before replacing a missing function, check what callers expect and review upstream tests. A stub that returns success without doing real work can silently break the app. For example, if a file helper must leave symlink targets untouched, test symlinks to both files and directories (including paths with trailing slashes) to confirm target permissions stay intact.
 
-| Problem                                | Fix                                                                 |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| `glob`, `globfree`, `<glob.h>` missing | `LDFLAGS+=" -landroid-glob"` and dependency `libandroid-glob`       |
-| `iconv`, `gettext`/`libintl` missing   | Add dependency `libandroid-support`                                 |
-| `rindex(3)`                            | use `strrchr(3)`                                                    |
-| `<sys/termios.h>` / `<sys/fcntl.h>`    | use `<termios.h>` / `<fcntl.h>`                                     |
-| `<sys/timeb.h>` / `ftime(3)`           | use `gettimeofday(2)`                                               |
-| SYSV shared memory                     | `LDFLAGS+=" -landroid-shmem"` and dependency `libandroid-shmem`     |
-| POSIX `shm_open`, `shm_unlink`         | Check [how the caller shares memory](#posix-shared-memory)          |
-| SYSV semaphores                        | Add dependency `libandroid-posix-semaphore`                         |
-| `execinfo.h` / `backtrace()`           | disable via flag or `#ifdef __BIONIC__`                             |
-| `tmpnam()` hardcodes `/tmp`            | patch to `$TMPDIR`                                                  |
-| `__environ` / `environ`                | `LDFLAGS+=" -landroid-support"`                                     |
-| `no archive symbol table` for z        | wrong `libz` path, fix `-L` in toolchain                            |
-| `pthread_cancel`                       | Bionic lacks it. Check how the caller stops the thread.             |
-| `pthread_setname_np` differs           | Bionic signature is `(pthread_t, const char*)`.                     |
-| `getpwuid`/`getgrgid` return NULL      | No `/etc/passwd`. Handle NULL in callers.                           |
-| `wordexp`/`wordfree`                   | `libandroid-wordexp` or rewrite with `glob`                         |
-| `bindtextdomain()` returns `EINVAL`    | See [locale errors](#locale-and-gettext)                            |
-| `fts_open`/`fts_read`, `nftw`/`ftw`    | Use `opendir`/`readdir` or add dependency `libandroid-support`      |
-| `<err.h>` / `err()`, `errx()`          | Check `libandroid-support` or implement the required error handling |
-| `syslog`                               | Use `__android_log_print` if Android logging fits the caller        |
-| `memfd_create` (API < 30)              | See [memfd_create on Android](#memfd_create-on-android)             |
+| Missing or different feature            | Common Termux solution                                                           |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| `glob`, `globfree`, `<glob.h>`          | Add `libandroid-glob` to `TERMUX_PKG_DEPENDS` and `LDFLAGS+=" -landroid-glob"`   |
+| `iconv`, `gettext`, `libintl`           | Add `libandroid-support` to `TERMUX_PKG_DEPENDS`                                 |
+| `rindex(3)`                             | Replace with `strrchr(3)`                                                        |
+| `<sys/termios.h>`, `<sys/fcntl.h>`      | Include `<termios.h>` or `<fcntl.h>`                                             |
+| `<sys/timeb.h>`, `ftime(3)`             | Replace with `gettimeofday(2)`                                                   |
+| SYSV shared memory                      | Add `libandroid-shmem` to `TERMUX_PKG_DEPENDS` and `LDFLAGS+=" -landroid-shmem"` |
+| POSIX `shm_open`, `shm_unlink`          | Check [POSIX shared memory](#posix-shared-memory)                                |
+| SYSV semaphores                         | Add `libandroid-posix-semaphore` to `TERMUX_PKG_DEPENDS`                         |
+| `<execinfo.h>`, `backtrace()`           | Disable via configure flag or guard with `#ifdef __BIONIC__`                     |
+| `tmpnam()` hardcodes `/tmp`             | Patch to use `$TMPDIR` or `@TERMUX_PREFIX@/tmp`                                  |
+| `__environ`, `environ`                  | Link with `LDFLAGS+=" -landroid-support"`                                        |
+| `no archive symbol table` for `libz`    | Wrong `libz` search path; fix `-L` in the build flags                            |
+| `pthread_cancel`                        | Bionic omits it; check how the caller stops worker threads cleanly               |
+| `pthread_setname_np` mismatch           | Bionic signature is `(pthread_t, const char*)`                                   |
+| `getpwuid` or `getgrgid` returns `NULL` | Android has no `/etc/passwd`; handle `NULL` in callers                           |
+| `wordexp`, `wordfree`                   | Link `libandroid-wordexp` or replace with `glob`                                 |
+| `bindtextdomain()` returns `EINVAL`     | See [Locale and gettext](#locale-and-gettext)                                    |
+| `fts_open`, `fts_read`, `nftw`, `ftw`   | Use `opendir`/`readdir` or link `libandroid-support`                             |
+| `<err.h>`, `err()`, `errx()`            | Check `libandroid-support` or add small error helpers                            |
+| `syslog`                                | Use `__android_log_print` when Android logging fits the app                      |
+| `memfd_create` on API below 30          | See [memfd_create on Android](#memfd_create-on-android)                          |
 
 ### POSIX shared memory
 
-Bionic lacks `shm_open` and `shm_unlink`. The System V library
-`libandroid-shmem` does not provide them. Check how processes share the
-object. If they pass a file descriptor, they can use
-[`memfd_create`](#memfd_create-on-android). If they reopen the object by
-name, `memfd_create` cannot replace `shm_open` directly.
+Bionic does not provide `shm_open` or `shm_unlink`, and `libandroid-shmem` only provides System V shared memory. Check how processes share the buffer:
 
-### memfd_create on Android
+- If they pass a file descriptor between processes (for example, Wayland buffers), [`memfd_create`](#memfd_create-on-android) is usually a clean replacement.
+- If another process reopens the object by name, `memfd_create` cannot drop in directly without changing how the handle is shared.
 
-The Linux system call `memfd_create` creates an anonymous file and returns
-a file descriptor. Check whether the project or its runtime already
-supports it on Android. If the code falls back to `shm_open`, exclude
-that fallback on Android. Preserve retries on `EINTR` and propagate
-`ENOSYS` if no supported fallback exists.
+### `memfd_create` on Android
 
-Test the affected feature in an ordinary Termux session. For shared
-buffers, confirm the receiving process can map the descriptor and read
-the data written by the sender.
+The Linux `memfd_create` syscall creates an anonymous file descriptor. Check if the app or runtime already supports it on Android. When excluding a `shm_open` fallback on Android, keep `EINTR` retries intact and propagate `ENOSYS` if no working fallback exists.
 
-**C and C++.** Bionic provides `memfd_create` starting at API 30. For
-lower target API levels, the kernel may still support the system call.
-If the project lacks a wrapper, put this code before the other includes
-in the caller.
+Test the feature in a normal Termux session and confirm the receiving process can map and read the shared descriptor.
+
+- **C and C++.** Bionic exposes `memfd_create()` starting at API 30, though older kernels may still support the syscall. If the codebase lacks a wrapper, place this before other includes in the caller:
 
 ```c
 #if defined(__ANDROID__) && __ANDROID_API__ < 30
@@ -76,83 +60,100 @@ in the caller.
 #endif
 ```
 
-**Rust.** When a [vendored crate](complex-packages.md#rust) can share a
-file descriptor, check that its `cfg` conditions enable `memfd_create`
-on Android. Guard the POSIX fallback and its imports with
-`#[cfg(not(target_os = "android"))]`. Keep any existing platform checks.
+- **Rust.** In a [vendored crate](complex-packages.md#rust) that shares file descriptors, confirm its `cfg` attributes enable `memfd_create` on Android and guard the POSIX `shm_open` fallback and imports with `#[cfg(not(target_os = "android"))]`.
 
-## Compiler and linker
+### `RTLD` flags in `dlopen`
 
-If a nested build produces host objects, inspect its compiler and linker
-commands. Pass the configured tools and flags through to subprojects.
-Use `$CXX` for C++ compilation and linking. Check the language standard
-for the selected release. Leave stripping to the builder, since
-`install -s` can invoke the host's strip tool on Android binaries.
+Bionic defines different numeric values for `RTLD_*` constants than glibc and omits glibc-only flags such as `RTLD_BINDING_MASK`. Always read constants from the target Android headers instead of hardcoding Linux numbers, and guard glibc-only flags before use.
 
-**Math functions.** Check the toolchain, library search paths and link
-order before changing `-lm`. Only change the failing target.
+## Android OS and API level restrictions
 
-**`_FORTIFY_SOURCE`.** If an upstream definition conflicts with NDK
-Clang, remove the duplicate definition where upstream sets it. Keep the
-toolchain's flags.
+### Android API levels
 
-**64-bit atomics.** On 32-bit ARM, if you get `undefined reference to '__atomic_load_8'`, try `LDFLAGS+=" -latomic"`
+Termux defaults to [`TERMUX_PKG_API_LEVEL=24`](build-variables.md#package-metadata). Raising the API level drops support for older Android versions, so check whether a small fallback works before raising it:
 
-**`off_t`.** If manual `_FILE_OFFSET_BITS=64` or `_LARGEFILE_SOURCE` definitions
-conflict with the NDK's large-file support, try removing them. An error example is
-`conflicting types for 'lseek'`.
+```bash
+TERMUX_PKG_API_LEVEL=28
+```
 
-**Undefined `__stack_chk_guard`.** Check whether the build mixes NDK and non-NDK
-objects. Compile them all with the same toolchain.
+If Clang complains that `__ANDROID_MIN_SDK_VERSION__` is missing, inspect the actual compiler invocation first. The Android target triple must include the API level (for example `aarch64-linux-android24`). Fix the broken target triple instead of defining the macro manually or copying headers.
 
-**`-Werror`.** Read the warning first. Fix the code if the warning
-exposes a bug, such as a missing declaration. If the warning is harmless,
-check whether upstream has an option to stop treating it as an error.
-Limit any flag change to the warning and target involved.
+| Symbol                                               | Minimum Android API level |
+| ---------------------------------------------------- | ------------------------- |
+| `sendfile` (full)                                    | 21                        |
+| `getifaddrs`, `freeifaddrs`, `pthread_barrierattr_*` | 24 (known bugs below 28)  |
+| `pthread_getname_np`                                 | 26                        |
+| `posix_spawn`                                        | 28                        |
+| `reallocarray`, `timespec_get`                       | 29                        |
+| `memfd_create` (Bionic wrapper)                      | 30                        |
+| `mallinfo2`                                          | 31                        |
 
-**Undefined symbol.** Find the library that provides it with `pkg-config --libs libxyz` or `nm -D "$TERMUX_PREFIX/lib/libxyz.so" | grep XYZ`.
+### Seccomp, SELinux, and OS limits
 
-## When Android loads the wrong library
+Before enabling a previously disabled syscall, test it in a normal unprivileged Termux session. Android's seccomp filter kills the process with `SIGSYS` (`Bad system call`) instead of returning `EPERM`. For tools that support optional root features, test both unprivileged and root paths separately.
 
-If a program starts with a missing symbol error, check which library it
-actually loaded. Trace which dependency brought it in. Android and Termux
-can ship different libraries with the same name.
+When an operation fails on one device, prefer runtime detection with a graceful fallback (for example, checking whether an `ioctl` succeeds) instead of disabling the feature unconditionally for all Android devices.
 
-Run `readelf -d` on the installed executable and the library that makes
-the failing call. Inspect `NEEDED` and `RUNPATH`. Libraries opened with
-`dlopen` can be absent from `NEEDED`, so test the feature that loads them.
+| Android version | Restriction                                                                          |
+| --------------- | ------------------------------------------------------------------------------------ |
+| 8+              | Seccomp blocks selected syscalls (`Bad system call` / `SIGSYS`)                      |
+| 8+              | SELinux blocks `tcsetattr()` with `TCSAFLUSH`; try `TCSANOW`                         |
+| 9+              | Seccomp blocks `setuid()` and `setgid()`                                             |
+| 10+             | Execute-only memory prevents `mprotect` from marking exec pages readable             |
+| All             | No writes to `/proc/sys/kernel/*`; no `/dev/input` without root; no D-Bus system bus |
 
-If an installed binary cannot find a library under `$TERMUX_PREFIX/lib`,
-check its runtime search path first. If the build dropped that path,
-restore `-Wl,-rpath=$TERMUX_PREFIX/lib` at the affected link step. Verify
-`RUNPATH` in the installed file with `readelf -d`. A launcher's
-`LD_LIBRARY_PATH` can hide the missing path.
+### `/proc` filesystem restrictions
 
-For a name clash, check whether a versioned shared library name (SONAME)
-would fix it. See the [Meson example](build-functions.md#meson-libraries).
-If the name changes, [rebuild reverse dependencies](updating.md#rebuild-reverse-dependencies).
+Starting on Android 8 (API 26) and tightened on Android 9 (API 28), reading `/proc/stat`, `/proc/net/*`, and other users' `/proc/[pid]/*` returns `EACCES`. Handle `EACCES` gracefully so system tools keep running instead of crashing.
+
+- **Missing `/proc/stat`.** Check readability first (`if (access("/proc/stat", R_OK) != 0)`) and disable only that metric or estimate using `/proc/self/*`, `sysconf()`, and `clock_gettime()`.
+- **CPU usage on API 28+.** Check `android_get_device_api_level() >= 28` (link `-landroid`) and sum per-process jiffies when `/proc/stat` is blocked.
+- **Process lists (`ps`, `top`, `killall`).** Skip unreadable PIDs when `errno == EACCES`.
+- **`/proc/self/maps` format.** Bionic formats columns differently from glibc. Search lines by library name (such as `strstr(line, "libjvm.so")`) instead of counting fixed columns.
+
+### Android guard macros
+
+Guard Linux-only headers or code cleanly so upstream Linux builds still work:
+
+```c
+#ifndef __ANDROID__
+#include "feature-not-on-android.h"
+#endif
+```
+
+If a change applies only to Termux, confirm the compiler defines `__TERMUX__` before relying on it. To target non-Termux Android builds only, use `#if defined(__ANDROID__) && !defined(__TERMUX__)`.
+
+## Compiler, linker, and library loading
+
+### Common compiler and linker errors
+
+- **Host objects inside nested builds.** Inspect the subproject's compiler and linker commands. Pass `$CC`, `$CXX`, `$AR`, and flags through to subprojects, use `$CXX` for C++ linking, and verify the C/C++ standard. Let the builder strip binaries; `install -s` can invoke the Linux host's `strip` on Android ELF files.
+- **Math functions (`-lm`).** Check link order and library paths before adding `-lm`, and scope any change to the failing target.
+- **`_FORTIFY_SOURCE` conflicts.** Remove upstream's duplicate `-D_FORTIFY_SOURCE` definition and keep the NDK toolchain's flags.
+- **64-bit atomics on 32-bit ARM.** For `undefined reference to '__atomic_load_8'`, append `LDFLAGS+=" -latomic"`.
+- **`off_t` / `lseek` type conflicts.** Upstream `_FILE_OFFSET_BITS=64` or `_LARGEFILE_SOURCE` defines can conflict with NDK large-file headers; try removing those manual defines.
+- **Undefined `__stack_chk_guard`.** Usually means NDK and non-NDK object files were mixed. Compile all objects with the same toolchain.
+- **`-Werror` failures.** Read the warning first. Fix real bugs (like missing declarations). If the warning is harmless, disable `-Werror` via upstream's build option or limit the flag override to that warning and target.
+- **Undefined symbol.** Locate the providing library with `pkg-config --libs libxyz` or `nm -D "$TERMUX_PREFIX/lib/libxyz.so" | grep XYZ`.
+
+### When Android loads the wrong library
+
+If a compiled binary starts with a missing-symbol error, Android may have loaded a system library from `/system/lib*` that shares a name with a Termux library.
+
+1. Run `readelf -d` on both the executable and the calling shared library. Check `NEEDED` and `RUNPATH`.
+2. Remember that `dlopen()` targets do not appear in `NEEDED`; test the specific runtime feature that loads them.
+3. If an executable cannot find a library under `$TERMUX_PREFIX/lib`, check whether the build dropped `-Wl,-rpath=$TERMUX_PREFIX/lib`. Restore it on the affected link step and verify `RUNPATH` with `readelf -d` (do not mask a missing `RUNPATH` with `LD_LIBRARY_PATH` in a launcher).
+4. If a Termux library collides by filename with an Android system library, giving it a versioned SONAME often solves it (see [Meson libraries](build-functions.md#meson-libraries)). Whenever a library's SONAME changes, [rebuild its reverse dependencies](updating.md#rebuild-reverse-dependencies).
 
 ## Finding dependencies with pkg-config and CMake
 
-If CMake reports `Could NOT find Foo` or Meson's `dependency()` fails, check
-that pkg-config searches the target packages and that the dependency is installed.
+When CMake says `Could NOT find Foo` or Meson's `dependency()` fails:
 
-If a build works with locally built libraries but fails with prebuilt
-packages, compare the shipped headers, [static subpackages](build-variables.md#dependency-lists)
-and exported CMake targets. If the build looks for a missing static
-archive, check whether it can link the packaged shared library instead.
-Fix a broken export in the library that installs it.
-
-For Python bindings, check that the interpreter used to run
-generators is a host program and the headers and libraries match the
-target Python.
-
-Use the [matching pkg-config wrapper](build-functions.md#cross-compilation-helpers)
-when a build needs GLib or Wayland host tools. Check `PKG_CONFIG_LIBDIR`
-before changing it. Replacing it after the wrapper runs can hide the
-directories the wrapper added.
-
-If CMake finds host libraries instead of target libraries, restrict its search.
+- Confirm the dependency is in `TERMUX_PKG_DEPENDS` or `TERMUX_PKG_BUILD_DEPENDS` and that pkg-config searches the target prefix.
+- If a build works with locally built libraries but fails with prebuilt packages, check whether the needed headers or `.a` files live in a separate `-static` subpackage, or whether the package can link the shared `.so` instead. Fix broken CMake exports in the library package that installs them.
+- For Python bindings, verify code generators run under the **host** Python while headers and libraries come from the **target** Python.
+- For GLib or Wayland host tools, call the matching [cross-compilation pkg-config wrapper](build-functions.md#cross-compilation-helpers). Do not overwrite `PKG_CONFIG_LIBDIR` after calling the wrapper, or you will hide the wrapper's directory.
+- If CMake picks up Linux host libraries instead of target libraries, restrict its search root:
 
 ```bash
 TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
@@ -163,65 +164,20 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
 "
 ```
 
-For `cannot find -lXXX`, check the library search path. If needed, add `LDFLAGS+=" -L$TERMUX_PREFIX/lib"`
+- For `cannot find -lXXX`, verify the library exists in `$TERMUX_PREFIX/lib` and add `LDFLAGS+=" -L$TERMUX_PREFIX/lib"` if the build dropped it.
 
-## CMake platform detection
+### CMake platform detection
 
-Check which feature depends on `CMAKE_SYSTEM_NAME STREQUAL "Linux"`.
-For KDE, see the [Qt settings](qt-porting.md#common-build-settings).
-If a feature works on Android but the project excludes it, patch that
-specific test. Keep host checks separate from target checks.
+Many projects gate Linux features behind `if(CMAKE_SYSTEM_NAME STREQUAL "Linux")`. On Android, `CMAKE_SYSTEM_NAME` is `Android`.
 
-## RTLD flags (dlopen)
-
-Bionic and glibc use different values for `RTLD_*` flags. Use the
-constants from the target headers. Check for glibc-only flags such as
-`RTLD_BINDING_MASK` before using them.
-
-## Android OS restrictions
-
-Before exposing a previously disabled system call, test the operation
-in an ordinary Termux process. Android's seccomp filter can terminate
-the process with `SIGSYS` instead of returning a permission error. For
-features that support root, check the privileged and unprivileged paths
-separately.
-
-If an operation fails on one device, check whether the program can test
-for support at runtime. For example, a terminal app can check whether the
-required `ioctl` calls work and use a fallback only when they fail. Avoid
-disabling the feature on every Android device based on one failure.
-
-| Version | Restriction                                                                       |
-| ------- | --------------------------------------------------------------------------------- |
-| 8+      | Seccomp blocks some syscalls (`Bad system call`)                                  |
-| 8+      | `tcsetattr()` `TCSAFLUSH` is blocked by SELinux. Try `TCSANOW`.                   |
-| 9+      | `setuid()`/`setgid()` blocked by Seccomp                                          |
-| 10+     | Execute-only memory, can't `mprotect` exec pages readable                         |
-| all     | No `/proc/sys/kernel/*` writes; no `/dev/input` without root; no D-Bus system bus |
-
-## `/proc` restrictions (API 26+, stricter from API 28)
-
-Reading `/proc/stat`, `/proc/net/*` and other users' `/proc/[pid]/*` can return
-`EACCES`. Handle the error so that system monitors can keep running. Skip the
-read, disable the affected feature or estimate the value using accessible
-sources such as `/proc/self/*`, `sysconf()` and `clock_gettime()`.
-
-- **CPU usage without `/proc/stat` (API 28+).** Check
-  `android_get_device_api_level() >= 28` and sum per-process jiffies. Link
-  `-landroid` for that call.
-- **Failed open.** Check whether the file is readable.
-  ```c
-  if (access("/proc/stat", R_OK) != 0) { cpu_stats_available = FALSE; return; }
-  ```
-- When listing PIDs in `ps`, `top` or `killall`, skip those you cannot read. `if (!f) { if (errno == EACCES) continue; ... }`
-- Bionic formats **`/proc/self/maps`** differently. For JVMs and loaders, find
-  the library by name with `strstr(line,"libjvm.so")` instead of counting columns.
+- For KDE/Qt projects, check [Qt common build settings](qt-porting.md#common-build-settings).
+- For other projects, patch only the specific CMake check for the working feature rather than breaking host vs. target detection.
 
 ## Disabling unsupported subsystems
 
-For udev/gudev, polkit and systemd, consider adding a Meson feature option
-that sets a `HAVE_*` config macro. Put the relevant includes and calls inside
-`#ifdef HAVE_*` blocks and disable the feature in the configure arguments.
+Android does not run `udev`/`gudev`, `polkit`, `systemd`, or the D-Bus system bus.
+
+- **Meson feature guard.** When upstream lacks an option to disable `udev` or similar daemons, adding a Meson feature option and guarding includes/calls with `#ifdef HAVE_*` keeps the patch clean and upstreamable:
 
 ```diff
 +enable_udev = get_option('udev')
@@ -233,7 +189,7 @@ that sets a `HAVE_*` config macro. Put the relevant includes and calls inside
 +config_h.set('HAVE_UDEV', enable_udev.enabled())
 ```
 
-For systemd journald and sd-notify, use stubs if the package can work without them.
+- **systemd stubs.** When `sd_notify` or `journald` are optional, no-op macro stubs let the app run cleanly:
 
 ```c
 #else
@@ -243,38 +199,14 @@ For systemd journald and sd-notify, use stubs if the package can work without th
 #endif
 ```
 
-The D-Bus system bus is unavailable. The session bus works, so try
-`-Ddbus=session` if the package supports it.
-
-## Android guard macros
-
-```c
-#ifndef __ANDROID__
-#include "feature-not-on-android.h"
-#endif
-```
-
-If a change applies to Termux alone, check that the compiler defines
-`__TERMUX__` before relying on it. To exclude only Android builds outside
-Termux, use `#if defined(__ANDROID__) && !defined(__TERMUX__)`.
+- **D-Bus.** The D-Bus session bus works in Termux even though the system bus does not. Try `-Ddbus=session` or equivalent when supported.
 
 ## Locale and gettext
 
-Termux installs locale files under `$TERMUX_PREFIX/share/locale`. On Android, `bindtextdomain()` can
-fail with `EINVAL`.
+Termux installs locale catalogs under `$TERMUX_PREFIX/share/locale`. On Android, `bindtextdomain()` can return `EINVAL`.
 
-For a hardcoded `LOCALEDIR` in C or C++, use a placeholder that the build
-system replaces.
-
-```diff
--#define LOCALEDIR "/usr/share/locale"
-+#define LOCALEDIR "@TERMUX_PREFIX@/share/locale"
-```
-
-If the build has a configure option, use `--with-localedir=$TERMUX_PREFIX/share/locale` / `-Dlocaledir=...`
-
-When translations are optional and Python raises `OSError` for an invalid
-locale path, handle only the expected error.
+- Replace hardcoded `/usr/share/locale` with `@TERMUX_PREFIX@/share/locale` in a patch, or pass `--with-localedir=$TERMUX_PREFIX/share/locale` / `-Dlocaledir=...` when the build supports it.
+- In Python apps where translations are optional, catch only `EINVAL` so real errors still surface:
 
 ```python
 import errno
@@ -288,12 +220,12 @@ except OSError as error:
         raise
 ```
 
-If the C or C++ program can work without translations, try putting
-`bindtextdomain` and `textdomain` inside `#ifndef __ANDROID__`.
+- In C or C++ programs that work without translations, guarding `bindtextdomain()` and `textdomain()` inside `#ifndef __ANDROID__` is another option.
 
 ## X11 support
 
-Keep working Termux:X11 features enabled. Check whether a failing module
-needs an unavailable driver, `/dev/input` or udev. Disable only the
-affected module. See the
-[module settings](qt-porting.md#disabling-hardware-and-x11-modules).
+Keep working Termux:X11 features enabled. If one module fails because it needs an unavailable kernel driver, `/dev/input`, or `udev`, disable only that specific module (see [Qt/Plasma hardware modules](qt-porting.md#disabling-hardware-and-x11-modules)).
+
+## When a fix is still missing
+
+If an error is not covered here, check upstream release notes, changelogs, and newer release commits in Git history to see whether upstream already fixed it for Android or Bionic in a newer version. If a fix exists upstream, [backport that commit](patch-workflow.md#write-one-fix) with author credit in the patch description. Otherwise, recheck [Bionic libc differences](#bionic-libc-differences) and [Disabling unsupported subsystems](#disabling-unsupported-subsystems).
